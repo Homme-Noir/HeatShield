@@ -1,0 +1,22 @@
+{% extends "core/base.html" %}
+{% block title %}Cooling centres | HeatShield{% endblock %}
+{% block content %}
+<h1>Cooling centres</h1>
+{% if centres %}
+<table>
+  <thead><tr><th>Name</th><th>Area</th><th>Capacity</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for c in centres %}
+  <tr>
+    <td data-label="Name">{{ c.name }}</td>
+    <td data-label="Area">{{ c.area }}</td>
+    <td data-label="Capacity">{{ c.capacity }}</td>
+    <td data-label="Status">{% if c.is_open %}Open{% else %}<span class="tag-closed">Closed</span>{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No centres yet. Run <code>make seed</code> to load the fictional ones.</p>
+{% endif %}
+{% endblock %}

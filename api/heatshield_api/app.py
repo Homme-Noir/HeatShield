@@ -1,0 +1,51 @@
+"""Composition root: settings, database, error handling and every slice's blueprint, wired in one place."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import click
+from flask import Flask, Response, jsonify
+from flask.typing import ResponseReturnValue
+
+from heatshield_api.features import centres
+from heatshield_api.settings import Settings
+from heatshield_api.shared.db import db, migrate
+from heatshield_api.shared.errors import register_error_handlers
+
+MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
+
+
+def create_app(settings: Settings | None = None) -> Flask:
+    settings = (settings or Settings.from_env()).validated()
+    app = Flask("heatshield_api")
+    app.config.update(
+        TESTING=settings.testing,
+        MAX_CONTENT_LENGTH=settings.max_body_bytes,
+        SQLALCHEMY_DATABASE_URI=settings.database_url,
+        HEATSHIELD_SERVICE_TOKEN=settings.service_token,
+    )
+    if settings.database_url.startswith("sqlite:///"):
+        Path(settings.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
+    db.init_app(app)
+    migrate.init_app(app, db, directory=str(MIGRATIONS), render_as_batch=True)
+    register_error_handlers(app)
+
+    @app.get("/health")
+    def health() -> ResponseReturnValue:
+        return jsonify({"status": "ok"})
+
+    @app.after_request
+    def security_headers(response: Response) -> Response:
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = "default-src 'none'"
+        return response
+
+    @app.cli.command("seed")
+    def seed() -> None:
+        """Load the fictional seed data (safe to repeat)."""
+        click.echo(f"Added {centres.seed_centres()} centres.")
+
+    app.register_blueprint(centres.create_blueprint())
+    return app
