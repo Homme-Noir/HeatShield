@@ -1,9 +1,6 @@
 # HeatShield
 
-Team starter for COM6402 Agile Programming (Group 5). A Flask REST API owns the HeatShield data,
-a Django UI handles sign-in and calls the API on the user's behalf, and both use SQLite with
-migrations. This is a **scaffold**: it gives the team login, one worked example and the tooling.
-The user stories (US04 onwards) are built in the Sprints.
+HeatShield – AI-Assisted Heatwave Support Coordination System | COM6402 Agile Programming Group Project
 
 ```
 Browser -> Django UI :8000 (accounts, sessions)  --HTTP + service token + user/role-->  Flask API :5000 -> SQLite
