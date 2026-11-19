@@ -1,0 +1,42 @@
+[project]
+name = "heatshield"
+version = "0.1.0"
+description = "HeatShield starter scaffold: Flask API + Django UI, organised as vertical slices"
+requires-python = ">=3.10"
+
+[tool.pytest.ini_options]
+pythonpath = ["api", "api/tests"]
+testpaths = ["api/tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["_to_delete", "api/migrations", "ui/*/migrations"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = ["RUF012"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests.py" = ["S101", "S105", "S106", "S603"]
+"**/test_*.py" = ["S101", "S105", "S106", "S603"]
+"**/conftest.py" = ["S101", "S105", "S106"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["heatshield_api", "core", "accounts", "centres", "heatshield_ui", "conftest"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["api/heatshield_api"]
+mypy_path = ["api"]
+ignore_missing_imports = true
+check_untyped_defs = true
+sqlite_cache = false
+
+[tool.coverage.run]
+branch = true
+omit = ["*/tests.py", "*/test_*.py", "*/conftest.py", "*/manage.py", "*/wsgi.py", "*/migrations/*"]
+
+[tool.coverage.report]
+fail_under = 80
+show_missing = true

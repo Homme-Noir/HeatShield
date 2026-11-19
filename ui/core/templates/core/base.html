@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}HeatShield{% endblock %}</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1rem; line-height: 1.5; }
+    nav { display: flex; flex-wrap: wrap; gap: .5rem 1rem; align-items: center; margin-bottom: 1rem; }
+    nav .who { margin-left: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    th, td { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid #ddd; }
+    .msg { padding: .5rem .8rem; border-radius: 6px; margin: .5rem 0; background: #eef; }
+    .msg.error { background: #fee; }
+    .tag-closed { color: #a00; font-weight: 600; }
+    @media (max-width: 480px) {
+      table, thead, tbody, tr, th, td { display: block; }
+      thead { display: none; }
+      tr { border-bottom: 1px solid #ccc; padding: .4rem 0; }
+      td { border: 0; padding: .1rem 0; }
+      td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <strong>HeatShield</strong>
+    {% if user.is_authenticated %}
+      <a href="{% url 'centre_list' %}">Cooling centres</a>
+      <span class="who">{{ user.get_username }} ({% if user.is_staff %}staff{% else %}user{% endif %})</span>
+      <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+    {% else %}
+      <a class="who" href="{% url 'login' %}">Sign in</a>
+    {% endif %}
+  </nav>
+  {% for m in messages %}<div class="msg {{ m.tags }}">{{ m }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</body>
+</html>
