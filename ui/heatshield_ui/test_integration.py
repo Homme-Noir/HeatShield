@@ -47,13 +47,13 @@ class LiveApiTests(TestCase):
         self.client.force_login(get_user_model().objects.create_user("vic", password="x" * 12))
 
     def test_signed_in_user_sees_seeded_centres_through_real_http(self):
-        with override_settings(HEATSHIELD_API_URL=self.api_url, HEATSHIELD_SERVICE_TOKEN=TOKEN):
+        with override_settings(HEATSHIELD_UI_API_URL=self.api_url, HEATSHIELD_SERVICE_TOKEN=TOKEN):
             resp = self.client.get("/")
         self.assertContains(resp, "Riverside Community Hall")
         self.assertContains(resp, "Closed")
 
     def test_wrong_service_token_shows_an_error_not_data(self):
-        with override_settings(HEATSHIELD_API_URL=self.api_url, HEATSHIELD_SERVICE_TOKEN="wrong-token-1234567"):
+        with override_settings(HEATSHIELD_UI_API_URL=self.api_url, HEATSHIELD_SERVICE_TOKEN="wrong-token-1234567"):
             resp = self.client.get("/")
         self.assertEqual(resp.status_code, 503)
         self.assertNotContains(resp, "Riverside Community Hall", status_code=503)

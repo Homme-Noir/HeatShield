@@ -42,9 +42,9 @@ def create_app(settings: Settings | None = None) -> Flask:
         response.headers["Content-Security-Policy"] = "default-src 'none'"
         return response
 
-    @app.cli.command("seed")
-    def seed() -> None:
-        """Load the fictional seed data (safe to repeat)."""
+    @app.cli.command("seed-centres")
+    def seed_centres_command() -> None:
+        """Load the fictional cooling centres (safe to repeat)."""
         click.echo(f"Added {centres.seed_centres()} centres.")
 
     app.register_blueprint(centres.create_blueprint())

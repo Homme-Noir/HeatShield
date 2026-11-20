@@ -8,7 +8,7 @@ from core.responses import api_error_page
 
 
 @login_required
-def centre_list(request: HttpRequest) -> HttpResponse:
+def list_centres(request: HttpRequest) -> HttpResponse:
     try:
         centres = client.list_centres(request.user)
     except ApiError as exc:

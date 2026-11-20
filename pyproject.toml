@@ -5,8 +5,8 @@ description = "HeatShield starter scaffold: Flask API + Django UI, organised as 
 requires-python = ">=3.10"
 
 [tool.pytest.ini_options]
-pythonpath = ["api", "api/tests"]
-testpaths = ["api/tests"]
+pythonpath = [".", "api", "api/tests"]
+testpaths = ["api/tests", "tests"]
 
 [tool.ruff]
 line-length = 120
@@ -23,7 +23,7 @@ ignore = ["RUF012"]
 "**/conftest.py" = ["S101", "S105", "S106"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["heatshield_api", "core", "accounts", "centres", "heatshield_ui", "conftest"]
+known-first-party = ["heatshield_api", "core", "accounts", "centres", "heatshield_ui", "conftest", "heatshield_execute"]
 
 [tool.mypy]
 python_version = "3.10"

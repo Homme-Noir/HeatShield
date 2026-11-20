@@ -9,8 +9,8 @@ def test_health_needs_no_login(client):
     assert resp.get_json() == {"status": "ok"}
 
 
-def test_list_centres_returns_seed_data_sorted_by_name(client, user):
-    resp = client.get("/centres", headers=user)
+def test_list_centres_returns_seed_data_sorted_by_name(client, non_staff):
+    resp = client.get("/centres", headers=non_staff)
     assert resp.status_code == 200
     body = resp.get_json()
     assert [c["name"] for c in body] == sorted(c["name"] for c in CENTRES)

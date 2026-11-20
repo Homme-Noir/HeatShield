@@ -2,4 +2,6 @@ from django.urls import path
 
 from centres import views
 
-urlpatterns = [path("", views.centre_list, name="centre_list")]
+app_name = "centres"
+
+urlpatterns = [path("", views.list_centres, name="list")]
