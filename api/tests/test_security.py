@@ -25,7 +25,7 @@ def test_staff_can_call_staff_route_and_actor_is_known(guarded):
 
 
 def test_non_staff_gets_403(guarded):
-    assert guarded.post("/_test/staff-only", headers=headers("vic", "user")).status_code == 403
+    assert guarded.post("/_test/staff-only", headers=headers("vic", "non_staff")).status_code == 403
 
 
 @pytest.mark.parametrize(
@@ -39,7 +39,9 @@ def test_non_staff_gets_403(guarded):
         headers(username="x" * 151),
         headers(role="admin"),
         headers(role=""),
-        {"X-Actor": "sam", "X-Actor-Role": "staff"},
+        headers(role="user"),
+        {"X-Service-Token": TOKEN, "X-Actor": "sam", "X-Actor-Role": "staff"},
+        {"HeatShield-Actor": "sam", "HeatShield-Actor-Role": "staff"},
         headers(token=TOKEN + "é"),
     ],
 )

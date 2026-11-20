@@ -8,7 +8,7 @@ TOKEN = "test-service-token"
 
 
 def headers(username="sam", role="staff", token=TOKEN):
-    return {"X-Service-Token": token, "X-Actor": username, "X-Actor-Role": role}
+    return {"HeatShield-Service-Token": token, "HeatShield-Actor": username, "HeatShield-Actor-Role": role}
 
 
 @pytest.fixture
@@ -32,5 +32,5 @@ def staff():
 
 
 @pytest.fixture
-def user():
-    return headers("vic", "user")
+def non_staff():
+    return headers("vic", "non_staff")

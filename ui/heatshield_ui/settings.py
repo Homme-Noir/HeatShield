@@ -9,7 +9,7 @@ from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-DEBUG = os.environ.get("HEATSHIELD_UI_DEBUG", "0") == "1"
+DEBUG = os.environ.get("HEATSHIELD_ENV", "production") == "development"
 RUNNING_TESTS = len(sys.argv) > 1 and sys.argv[1] == "test"
 
 SECRET_KEY = os.environ.get("HEATSHIELD_UI_SECRET", "")
@@ -61,9 +61,9 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator", "OPTIONS": {"min_length": 12}},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
-LOGIN_URL = "login"
-LOGIN_REDIRECT_URL = "centre_list"
-LOGOUT_REDIRECT_URL = "login"
+LOGIN_URL = "accounts:login"
+LOGIN_REDIRECT_URL = "centres:list"
+LOGOUT_REDIRECT_URL = "accounts:login"
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
@@ -95,5 +95,5 @@ USE_TZ = True
 TIME_ZONE = "Europe/London"
 STATIC_URL = "static/"
 
-HEATSHIELD_API_URL = os.environ.get("HEATSHIELD_API_URL", "http://127.0.0.1:5000")
+HEATSHIELD_UI_API_URL = os.environ.get("HEATSHIELD_UI_API_URL", "http://127.0.0.1:5000")
 HEATSHIELD_API_TIMEOUT = (3, 5)

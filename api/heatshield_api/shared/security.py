@@ -19,10 +19,10 @@ from flask import current_app, g, request
 
 from heatshield_api.shared.errors import AuthenticationError, ForbiddenError
 
-TOKEN_HEADER: Final = "X-Service-Token"  # noqa: S105 - a header name, not a secret
-ACTOR_HEADER: Final = "X-Actor"
-ROLE_HEADER: Final = "X-Actor-Role"
-ROLES: Final = frozenset({"staff", "user"})
+TOKEN_HEADER: Final = "HeatShield-Service-Token"  # noqa: S105 - a header name, not a secret
+ACTOR_HEADER: Final = "HeatShield-Actor"
+ROLE_HEADER: Final = "HeatShield-Actor-Role"
+ROLES: Final = frozenset({"staff", "non_staff"})
 
 P = ParamSpec("P")
 R = TypeVar("R")

@@ -17,7 +17,7 @@ def reply(status=200, body=None):
     return resp
 
 
-@override_settings(HEATSHIELD_API_URL="http://api.test/", HEATSHIELD_SERVICE_TOKEN="tok")
+@override_settings(HEATSHIELD_UI_API_URL="http://api.test/", HEATSHIELD_SERVICE_TOKEN="tok")
 class ApiCallTests(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -31,10 +31,11 @@ class ApiCallTests(TestCase):
         api.call("GET", "/centres", user=self.staff)
         args, kwargs = req.call_args
         self.assertEqual(args, ("GET", "http://api.test/centres"))
-        self.assertEqual(kwargs["headers"], {"X-Service-Token": "tok", "X-Actor": "sam", "X-Actor-Role": "staff"})
+        expected = {"HeatShield-Service-Token": "tok", "HeatShield-Actor": "sam", "HeatShield-Actor-Role": "staff"}
+        self.assertEqual(kwargs["headers"], expected)
         self.assertEqual(kwargs["timeout"], (3, 5))
         api.call("GET", "/centres", user=self.user)
-        self.assertEqual(req.call_args.kwargs["headers"]["X-Actor-Role"], "user")
+        self.assertEqual(req.call_args.kwargs["headers"]["HeatShield-Actor-Role"], "non_staff")
 
     @patch("core.api.requests.request")
     def test_anonymous_user_never_calls_the_api(self, req):

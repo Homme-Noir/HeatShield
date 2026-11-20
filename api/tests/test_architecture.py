@@ -34,7 +34,7 @@ def allowed(slice_name: str, module: str) -> bool:
 
 
 def test_expected_slices_exist():
-    assert {"centres", "requests", "bookings", "suggestions", "audit"} <= set(SLICES)
+    assert {"centres", "support_requests", "bookings", "suggestions", "audit"} <= set(SLICES)
 
 
 @pytest.mark.parametrize("slice_name", SLICES)

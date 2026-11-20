@@ -39,7 +39,7 @@ class ProjectSecurityTests(TestCase):
         result = subprocess.run(
             [sys.executable, "manage.py", "makemigrations", "--check", "--dry-run"],
             cwd=UI_DIR,
-            env={**os.environ, "HEATSHIELD_UI_DEBUG": "1"},
+            env={**os.environ, "HEATSHIELD_ENV": "development"},
             capture_output=True,
             text=True,
         )

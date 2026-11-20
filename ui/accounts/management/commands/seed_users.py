@@ -31,4 +31,5 @@ class Command(BaseCommand):
             user.is_staff = is_staff
             user.set_password(shared or demo_password)
             user.save()
-            self.stdout.write(f"{'Created' if created else 'Updated'} {username} ({'staff' if is_staff else 'user'})")
+            role = "staff" if is_staff else "non_staff"
+            self.stdout.write(f"{'Created' if created else 'Updated'} {username} ({role})")

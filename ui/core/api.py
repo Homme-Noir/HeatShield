@@ -14,7 +14,7 @@ class ApiError(Exception):
 
 
 def role_of(user: AbstractBaseUser | AnonymousUser) -> str:
-    return "staff" if getattr(user, "is_staff", False) else "user"
+    return "staff" if getattr(user, "is_staff", False) else "non_staff"
 
 
 def call(method: str, path: str, *, user: AbstractBaseUser | AnonymousUser, **kwargs: Any) -> Any:
@@ -22,14 +22,14 @@ def call(method: str, path: str, *, user: AbstractBaseUser | AnonymousUser, **kw
     if not user.is_authenticated:
         raise ApiError("Sign in first.", 401)
     headers = {
-        "X-Service-Token": settings.HEATSHIELD_SERVICE_TOKEN,
-        "X-Actor": user.get_username(),
-        "X-Actor-Role": role_of(user),
+        "HeatShield-Service-Token": settings.HEATSHIELD_SERVICE_TOKEN,
+        "HeatShield-Actor": user.get_username(),
+        "HeatShield-Actor-Role": role_of(user),
     }
     try:
         resp = requests.request(
             method,
-            settings.HEATSHIELD_API_URL.rstrip("/") + path,
+            settings.HEATSHIELD_UI_API_URL.rstrip("/") + path,
             headers=headers,
             timeout=settings.HEATSHIELD_API_TIMEOUT,
             **kwargs,

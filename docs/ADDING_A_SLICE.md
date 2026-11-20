@@ -5,9 +5,10 @@ A slice is what one user story needs, kept in one folder. `features/centres` (AP
 
 ## API: `api/heatshield_api/features/<slice>/`
 
-1. `models.py`: SQLAlchemy models (`class Booking(db.Model)`). Then create a migration:
-   `cd api && HEATSHIELD_ENV=development FLASK_APP=heatshield_api flask db migrate -m "add bookings"`.
-   Read the generated file, then run `make migrate`. Commit the migration with the model.
+1. `models.py`: SQLAlchemy models (`class Booking(db.Model)`). Then create a migration from the
+   `api` folder: `flask --app heatshield_api db migrate -m "add bookings"` (with `HEATSHIELD_ENV=development`).
+   The file is named automatically as `YYYY_MM_DD_<revision>_add_bookings.py`. Read it, then run
+   `python heatshield_execute.py migrate`. Commit the migration with the model.
 2. `routes.py`: `create_blueprint()` returning a Blueprint. Guard each route with
    `@require_actor()` (any signed-in user) or `@require_actor(staff=True)` (anything that changes
    records). `current_actor()` tells you who is calling, for the audit trail.
@@ -24,11 +25,15 @@ Rules (checked by `api/tests/test_architecture.py`): use other slices only throu
 ## UI: `ui/<slice>/`
 
 1. `python manage.py startapp <slice>`, then add it to `INSTALLED_APPS` and include its urls in
-   `heatshield_ui/urls.py`.
-2. `client.py`: functions calling `core.api.call(..., user=request.user)`. Views never use `requests`.
-3. Views use `@login_required`. Templates extend `core/base.html`.
-4. Tests in `<slice>/tests.py`, patching `<slice>.views.client.<function>`.
+   `heatshield_ui/urls.py`. Never name an app after a library (`requests`, `django`, `flask`...):
+   it would hide that library from the whole UI.
+2. In `urls.py`, set `app_name = "<slice>"` and use short names (`list`, `detail`), so links read
+   `{% url 'bookings:detail' booking.id %}`.
+3. `client.py`: functions calling `core.api.call(..., user=request.user)`. Views never use `requests`.
+4. Views use `@login_required`. Templates extend `core/base.html`.
+5. Tests in `<slice>/tests.py`, patching `<slice>.views.client.<function>`.
 
 ## Before opening a pull request
 
-Run `make check`, fill in the PR template, link the Trello card, and ask a teammate to review.
+Run `python heatshield_execute.py check`, fill in the PR template, link the Trello card, and ask a
+teammate to review. Naming rules for branches, commits, migrations and code are in `docs/CONVENTIONS.md`.

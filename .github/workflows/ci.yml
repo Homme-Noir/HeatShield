@@ -12,6 +12,4 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-dev.txt
-      - run: make lint
-      - run: make coverage
-      - run: make audit
+      - run: python heatshield_execute.py check
