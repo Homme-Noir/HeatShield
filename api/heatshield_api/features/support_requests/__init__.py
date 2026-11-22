@@ -2,4 +2,4 @@
 
 Named `support_requests`, not `requests`, so it can never hide the `requests` library.
 """
-from .routes import  create_blueprint  #
+from .routes import create_blueprint as create_blueprint
