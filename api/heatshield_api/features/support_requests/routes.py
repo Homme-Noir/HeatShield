@@ -1,4 +1,3 @@
-
 """
 HeatShield — Support Requests API
 Author: Oluwakayode Falana
@@ -55,9 +54,7 @@ def create_blueprint() -> Blueprint:
     @bp.get("/support-requests")
     @require_actor()
     def list_support_requests():
-        records = db.session.scalars(
-            db.select(SupportRequest).order_by(SupportRequest.id)
-        ).all()
+        records = db.session.scalars(db.select(SupportRequest).order_by(SupportRequest.id)).all()
 
         return jsonify([record.to_dict() for record in records])
 
@@ -103,9 +100,7 @@ def create_blueprint() -> Blueprint:
             if len(value) > allowed_fields[field]:
                 return jsonify({"error": f"{field} is too long"}), 400
 
-            if field == "status" and value not in {
-                "pending", "in_progress", "completed"
-            }:
+            if field == "status" and value not in {"pending", "in_progress", "completed"}:
                 return jsonify({"error": "Invalid status"}), 400
 
         for field, value in data.items():

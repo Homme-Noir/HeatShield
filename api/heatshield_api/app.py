@@ -26,8 +26,7 @@ def create_app(settings: Settings | None = None) -> Flask:
         HEATSHIELD_SERVICE_TOKEN=settings.service_token,
     )
     if settings.database_url.startswith("sqlite:///"):
-        Path(settings.database_url.removeprefix("sqlite:///")
-             ).parent.mkdir(parents=True, exist_ok=True)
+        Path(settings.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     db.init_app(app)
     migrate.init_app(app, db, directory=str(MIGRATIONS), render_as_batch=True)
     register_error_handlers(app)
@@ -49,6 +48,5 @@ def create_app(settings: Settings | None = None) -> Flask:
         click.echo(f"Added {centres.seed_centres()} centres.")
 
     app.register_blueprint(centres.create_blueprint())
-    app.register_blueprint(
-        support_requests.create_blueprint())  # pylint: disable=no-member
+    app.register_blueprint(support_requests.create_blueprint())  # pylint: disable=no-member
     return app

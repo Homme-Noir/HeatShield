@@ -6,9 +6,6 @@ User Story: US04a
 contribution: database model, for  routes.py, use flask API endpoint
 """
 
-
-
-
 from __future__ import annotations
 
 from typing import Any

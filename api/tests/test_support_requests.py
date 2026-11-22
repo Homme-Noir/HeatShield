@@ -1,4 +1,3 @@
-
 """
 HeatShield — US04a Automated API Tests
 
@@ -40,9 +39,7 @@ def test_us04a_t01_create_request(client, staff, valid_request):
 
 def test_us04a_t02_retrieve_request(client, staff, valid_request):
     """US04a-T02: Retrieve a previously created request."""
-    created = client.post(
-        "/support-requests", json=valid_request, headers=staff
-    ).get_json()
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
 
     response = client.get(
         f"/support-requests/{created['id']}",
@@ -55,9 +52,7 @@ def test_us04a_t02_retrieve_request(client, staff, valid_request):
 
 def test_us04a_t03_update_status(client, staff, valid_request):
     """US04a-T03: Staff can update a request's status."""
-    created = client.post(
-        "/support-requests", json=valid_request, headers=staff
-    ).get_json()
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
 
     response = client.patch(
         f"/support-requests/{created['id']}",
@@ -82,9 +77,7 @@ def test_us04a_t04_missing_required_field(client, staff):
 
 def test_us04a_t05_invalid_status(client, staff, valid_request):
     """US04a-T05: Reject unsupported status values."""
-    created = client.post(
-        "/support-requests", json=valid_request, headers=staff
-    ).get_json()
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
 
     response = client.patch(
         f"/support-requests/{created['id']}",
@@ -103,17 +96,12 @@ def test_us04a_t06_nonexistent_request(client, staff):
 
 def test_us04a_t07_request_persistence(client, staff, valid_request):
     """US04a-T07: Saved requests remain available across API calls."""
-    created = client.post(
-        "/support-requests", json=valid_request, headers=staff
-    ).get_json()
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
 
     response = client.get("/support-requests", headers=staff)
 
     assert response.status_code == 200
-    assert any(
-        item["id"] == created["id"]
-        for item in response.get_json()
-    )
+    assert any(item["id"] == created["id"] for item in response.get_json())
 
 
 def test_us04a_t08_unauthenticated_request(client):
@@ -122,9 +110,7 @@ def test_us04a_t08_unauthenticated_request(client):
     assert response.status_code == 401
 
 
-def test_us04a_t09_non_staff_cannot_create(
-    client, non_staff, valid_request
-):
+def test_us04a_t09_non_staff_cannot_create(client, non_staff, valid_request):
     """US04a-T09: Non-staff cannot create support requests."""
     response = client.post(
         "/support-requests",
@@ -135,13 +121,9 @@ def test_us04a_t09_non_staff_cannot_create(
     assert response.status_code == 403
 
 
-def test_us04a_t10_non_staff_cannot_update(
-    client, staff, non_staff, valid_request
-):
+def test_us04a_t10_non_staff_cannot_update(client, staff, non_staff, valid_request):
     """US04a-T10: Non-staff cannot update support requests."""
-    created = client.post(
-        "/support-requests", json=valid_request, headers=staff
-    ).get_json()
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
 
     response = client.patch(
         f"/support-requests/{created['id']}",
