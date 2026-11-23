@@ -14,7 +14,7 @@ comes from commits and pull requests after it. See the AI-use register for detai
 
 ## Run it locally
 
-Needs Python 3.10 or newer.
+Needs Python 3.10 or newer (CI tests 3.10 and 3.12).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
@@ -80,8 +80,8 @@ staff), 404, 409 (conflict), 413 (body over 64 KB) or 500. Every call except `/h
 | `python heatshield_execute.py coverage`           | tests plus coverage report (fails under 80%)                   |
 | `python heatshield_execute.py lint`               | ruff checks; `format` auto-fixes and formats                   |
 | `python heatshield_execute.py audit`              | known vulnerabilities in runtime dependencies                  |
-| `python heatshield_execute.py check`              | lint, coverage and audit: the same as CI on every pull request |
-| `python heatshield_execute.py typecheck`          | optional mypy run                                              |
+| `python heatshield_execute.py check`              | lint, typecheck, coverage and audit: the same as CI on every pull request |
+| `python heatshield_execute.py typecheck`          | mypy on the API (part of `check`)                              |
 | `python heatshield_execute.py migrate` / `seed`   | apply migrations / load seed data only                         |
 | `python heatshield_execute.py run-api` / `run-ui` | start one server only                                          |
 

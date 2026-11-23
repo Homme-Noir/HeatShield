@@ -71,3 +71,10 @@ Outside development the UI redirects HTTP to HTTPS and sends HSTS (one hour at f
 proven). Cookies were already secure outside development. The UI does not serve TLS itself: a proxy does, and
 `HEATSHIELD_UI_BEHIND_PROXY=1` tells Django to trust its `X-Forwarded-Proto` header. The Flask API is meant to
 sit on a private network or behind the same proxy; the UI-to-API call uses whatever URL `HEATSHIELD_UI_API_URL` gives.
+
+## ADR-012 CI type-checks and tests the oldest and newest supported Python (supersedes part of ADR-006)
+ADR-006 kept mypy out of CI so it would never block a teammate. In practice a model added without the
+`# type: ignore[name-defined,misc]` that `centres/models.py` uses passed CI and broke `typecheck` for everyone
+afterwards. `check` (and so CI) now runs mypy on the API. CI also runs on Python 3.10 and 3.12, because the
+README promises 3.10 or newer but CI only tried 3.12. The rest of ADR-006 stands.
+Cost: a type error now fails a pull request; CI takes two runs instead of one.
