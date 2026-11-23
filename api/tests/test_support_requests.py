@@ -132,3 +132,19 @@ def test_us04a_t10_non_staff_cannot_update(client, staff, non_staff, valid_reque
     )
 
     assert response.status_code == 403
+
+
+def test_us05a_filters_support_requests_by_area(client, staff, valid_request):
+    north = client.post(
+        "/support-requests", json={**valid_request, "area": "North"}, headers=staff
+    )
+    south = client.post(
+        "/support-requests", json={**valid_request, "area": "South"}, headers=staff
+    )
+    assert north.status_code == 201
+    assert south.status_code == 201
+
+    response = client.get("/support-requests?area=North", headers=staff)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [north.get_json()["id"]]

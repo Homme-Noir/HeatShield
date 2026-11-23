@@ -54,7 +54,13 @@ def create_blueprint() -> Blueprint:
     @bp.get("/support-requests")
     @require_actor()
     def list_support_requests():
-        records = db.session.scalars(db.select(SupportRequest).order_by(SupportRequest.id)).all()
+        area = request.args.get("area", "").strip()
+        query = db.select(SupportRequest).order_by(SupportRequest.id)
+
+        if area:
+            query = query.where(SupportRequest.area == area)
+
+        records = db.session.scalars(query).all()
 
         return jsonify([record.to_dict() for record in records])
 
