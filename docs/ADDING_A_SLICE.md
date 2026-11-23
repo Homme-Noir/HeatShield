@@ -9,15 +9,20 @@ A slice is what one user story needs, kept in one folder. `features/centres` (AP
    `api` folder: `flask --app heatshield_api db migrate -m "add bookings"` (with `HEATSHIELD_ENV=development`).
    The file is named automatically as `YYYY_MM_DD_<revision>_add_bookings.py`. Read it, then run
    `python heatshield_execute.py migrate`. Commit the migration with the model.
-2. `routes.py`: `create_blueprint()` returning a Blueprint. Guard each route with
+2. `routes.py`: `create_blueprint()` returning a `flask_smorest.Blueprint` (not Flask's), so the route
+   appears in `/docs`. Describe the reply with a marshmallow schema in `schemas.py`, add
+   `@bp.doc(security=AUTH_REQUIRED)` and one `@bp.alt_response(<status>, schema=ApiErrorSchema, ...)` per
+   error status the route can return (see `features/centres/routes.py`). Guard each route with
    `@require_actor()` (any signed-in user) or `@require_actor(staff=True)` (anything that changes
    records). `current_actor()` tells you who is calling, for the audit trail.
 3. Raise errors from `shared/errors.py` (`ValidationError`, `NotFoundError`, `ConflictError`...)
    instead of building error responses. Reuse `shared/validation.py` for input.
 4. Put rules that are not HTTP (capacity checks, status changes) in a `service.py` so they can be
    tested directly.
-5. Export the public names in `__init__.py` and register the blueprint in `app.py`.
-6. Tests in `api/tests/test_<slice>.py`. Fixtures: `client`, `staff`, `user` (see `conftest.py`).
+5. Export the public names in `__init__.py` and register the blueprint in `app.py` with
+   `api.register_blueprint(...)`. A Flask `app.register_blueprint(...)` also works, but the route is then
+   missing from the description and `api/tests/test_openapi.py` fails until you document it.
+6. Tests in `api/tests/test_<slice>.py`. Fixtures: `client`, `staff`, `non_staff` (see `conftest.py`).
 
 Rules (checked by `api/tests/test_architecture.py`): use other slices only through their package
 (`from heatshield_api.features.centres import Centre`), and only `routes.py` imports Flask.
