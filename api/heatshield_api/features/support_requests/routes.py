@@ -55,13 +55,18 @@ def create_blueprint() -> Blueprint:
     @require_actor()
     def list_support_requests():
         area = request.args.get("area", "").strip()
+        status = request.args.get("status", "").strip()
         query = db.select(SupportRequest).order_by(SupportRequest.id)
 
         if area:
             query = query.where(SupportRequest.area == area)
 
-        records = db.session.scalars(query).all()
+        if status:
+            if status not in {"pending", "in_progress", "completed"}:
+                return jsonify({"error": "Invalid status"}), 400
+            query = query.where(SupportRequest.status == status)
 
+        records = db.session.scalars(query).all()
         return jsonify([record.to_dict() for record in records])
 
     @bp.get("/support-requests/<int:request_id>")

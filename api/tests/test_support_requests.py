@@ -148,3 +148,69 @@ def test_us05a_filters_support_requests_by_area(client, staff, valid_request):
 
     assert response.status_code == 200
     assert [item["id"] for item in response.get_json()] == [north.get_json()["id"]]
+
+def test_us05a_filters_support_requests_by_status(client, staff, valid_request):
+    pending = client.post("/support-requests", json=valid_request, headers=staff)
+    second = client.post("/support-requests", json=valid_request, headers=staff)
+    assert pending.status_code == 201
+    assert second.status_code == 201
+
+    second_id = second.get_json()["id"]
+    updated = client.patch(
+        f"/support-requests/{second_id}",
+        json={"status": "completed"},
+        headers=staff,
+    )
+    assert updated.status_code == 200
+
+    response = client.get("/support-requests?status=pending", headers=staff)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [pending.get_json()["id"]]
+
+def test_us05a_combines_area_and_status_filters(client, staff, valid_request):
+    north_pending = client.post(
+        "/support-requests", json={**valid_request, "area": "North"}, headers=staff
+    )
+    north_to_complete = client.post(
+        "/support-requests", json={**valid_request, "area": "North"}, headers=staff
+    )
+    south_pending = client.post(
+        "/support-requests", json={**valid_request, "area": "South"}, headers=staff
+    )
+    assert north_pending.status_code == 201
+    assert north_to_complete.status_code == 201
+    assert south_pending.status_code == 201
+
+    completed_id = north_to_complete.get_json()["id"]
+    updated = client.patch(
+        f"/support-requests/{completed_id}",
+        json={"status": "completed"},
+        headers=staff,
+    )
+    assert updated.status_code == 200
+
+    response = client.get(
+        "/support-requests?area=North&status=pending", headers=staff
+    )
+
+    assert response.status_code == 200
+    returned_ids = [item["id"] for item in response.get_json()]
+    assert returned_ids == [north_pending.get_json()["id"]]
+
+def test_us05a_returns_empty_list_when_area_has_no_matches(client, staff, valid_request):
+    created = client.post(
+        "/support-requests", json={**valid_request, "area": "North"}, headers=staff
+    )
+    assert created.status_code == 201
+
+    response = client.get("/support-requests?area=South", headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+def test_us05a_rejects_unsupported_status_filter(client, staff):
+    response = client.get("/support-requests?status=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid status"
