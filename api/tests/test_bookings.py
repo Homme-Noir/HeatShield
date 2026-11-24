@@ -1,14 +1,31 @@
 """US04b: staff create and update cooling-space bookings through the Flask API.
 
-Acceptance criterion 1: "Staff can create and update cooling-space bookings through Flask API
-endpoints." Input errors are covered here too, because an endpoint that accepts bad data is not
-working. Capacity and closed-centre refusals (criteria 3 and 4) have their own tests.
+Criterion 1: staff create and update bookings through the API.
+Criterion 2: invalid or missing input gets a JSON error and the right status code.
+Criteria 3 and 4: bookings at full or closed centres are refused with 409.
+Criterion 5: valid, invalid, full-centre and closed-centre cases are covered by these tests.
 
 Seed centres (see features/centres/seed.py): Riverside Community Hall (40 places, open),
-Elm Street Library (15, open), Station Road Chapel (closed).
+Elm Street Library (15, open), Old Mill Youth Club (2, open), Station Road Chapel (closed).
 """
 
 import pytest
+from sqlalchemy import func, select
+
+from heatshield_api.features.bookings import Booking
+from heatshield_api.features.centres import Centre
+from heatshield_api.shared.db import db
+
+
+def booking_count(app):
+    with app.app_context():
+        return db.session.scalar(select(func.count()).select_from(Booking))
+
+
+def set_centre_open(app, centre_id, is_open):
+    with app.app_context():
+        db.session.get(Centre, centre_id).is_open = is_open
+        db.session.commit()
 
 
 def centre_id(client, staff, name):
@@ -182,3 +199,110 @@ def test_non_staff_cannot_create_or_update_bookings(client, non_staff, staff, bo
 def test_booking_endpoints_need_authentication(client, booking):
     assert client.post("/bookings", json={}).status_code == 401
     assert client.get(f"/bookings/{booking['id']}").status_code == 401
+
+
+# Full and closed centres (criteria 3 and 4)
+
+
+@pytest.fixture
+def old_mill(client, staff):
+    """Two places."""
+    return centre_id(client, staff, "Old Mill Youth Club")
+
+
+@pytest.fixture
+def chapel(client, staff):
+    """Closed."""
+    return centre_id(client, staff, "Station Road Chapel")
+
+
+def book(client, staff, centre, support_request):
+    return client.post("/bookings", json={"centre_id": centre, "support_request_id": support_request}, headers=staff)
+
+
+def test_booking_at_full_centre_is_409_and_not_saved(app, client, staff, old_mill, support_request_id):
+    assert book(client, staff, old_mill, support_request_id).status_code == 201
+    assert book(client, staff, old_mill, support_request_id).status_code == 201
+    before = booking_count(app)
+
+    response = book(client, staff, old_mill, support_request_id)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is full"}
+    assert booking_count(app) == before
+
+
+def test_booking_at_closed_centre_is_409_and_not_saved(app, client, staff, chapel, support_request_id):
+    response = book(client, staff, chapel, support_request_id)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is closed"}
+    assert booking_count(app) == 0
+
+
+def test_cancelled_booking_frees_its_place(client, staff, old_mill, support_request_id):
+    first = book(client, staff, old_mill, support_request_id).get_json()
+    book(client, staff, old_mill, support_request_id)
+    client.patch(f"/bookings/{first['id']}", json={"status": "cancelled"}, headers=staff)
+
+    assert book(client, staff, old_mill, support_request_id).status_code == 201
+
+
+def test_move_booking_to_full_centre_is_409_and_booking_unchanged(client, staff, booking, old_mill, support_request_id):
+    book(client, staff, old_mill, support_request_id)
+    book(client, staff, old_mill, support_request_id)
+
+    response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": old_mill}, headers=staff)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is full"}
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
+
+
+def test_move_booking_to_closed_centre_is_409_and_booking_unchanged(client, staff, booking, chapel):
+    response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": chapel}, headers=staff)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is closed"}
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
+
+
+def test_booking_does_not_count_against_its_own_centre(client, staff, old_mill, support_request_id):
+    first = book(client, staff, old_mill, support_request_id).get_json()
+    book(client, staff, old_mill, support_request_id)
+
+    response = client.patch(f"/bookings/{first['id']}", json={"centre_id": old_mill, "status": "active"}, headers=staff)
+
+    assert response.status_code == 200
+
+
+def test_reactivating_booking_at_full_centre_is_409(client, staff, old_mill, support_request_id):
+    first = book(client, staff, old_mill, support_request_id).get_json()
+    book(client, staff, old_mill, support_request_id)
+    client.patch(f"/bookings/{first['id']}", json={"status": "cancelled"}, headers=staff)
+    book(client, staff, old_mill, support_request_id)
+
+    response = client.patch(f"/bookings/{first['id']}", json={"status": "active"}, headers=staff)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is full"}
+    assert client.get(f"/bookings/{first['id']}", headers=staff).get_json()["status"] == "cancelled"
+
+
+def test_reactivating_booking_at_centre_that_has_closed_is_409(app, client, staff, booking, riverside):
+    client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=staff)
+    set_centre_open(app, riverside, False)
+
+    response = client.patch(f"/bookings/{booking['id']}", json={"status": "active"}, headers=staff)
+
+    assert response.status_code == 409
+    assert response.get_json() == {"error": "Centre is closed"}
+
+
+def test_booking_at_centre_that_has_closed_can_still_be_cancelled(app, client, staff, booking, riverside):
+    set_centre_open(app, riverside, False)
+
+    response = client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "cancelled"

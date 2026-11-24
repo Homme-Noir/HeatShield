@@ -3,7 +3,13 @@
 import pytest
 
 from heatshield_api.shared.errors import ValidationError
-from heatshield_api.shared.validation import int_param, optional_text, require_text
+from heatshield_api.shared.validation import (
+    int_param,
+    optional_text,
+    positive_int,
+    reject_unknown_fields,
+    require_text,
+)
 
 
 def test_require_text_trims_and_accepts():
@@ -36,3 +42,21 @@ def test_int_param():
     for bad in ("0", "51", "abc", "1.5"):
         with pytest.raises(ValidationError):
             int_param(bad, "limit", default=10, low=1, high=50)
+
+
+def test_positive_int_accepts_json_whole_numbers_from_one():
+    assert positive_int(1, "centre_id") == 1
+    assert positive_int(42, "centre_id") == 42
+
+
+@pytest.mark.parametrize("value", ["1", 1.5, 1.0, True, False, 0, -1, None, [1]])
+def test_positive_int_rejects_text_decimals_booleans_and_non_positive(value):
+    with pytest.raises(ValidationError, match="^centre_id must be a positive whole number$"):
+        positive_int(value, "centre_id")
+
+
+def test_reject_unknown_fields():
+    reject_unknown_fields({"a": 1, "b": 2}, {"a", "b", "c"})
+    reject_unknown_fields({}, {"a"})
+    with pytest.raises(ValidationError, match="^Unknown field: z$"):
+        reject_unknown_fields({"a": 1, "z": 2}, {"a"})
