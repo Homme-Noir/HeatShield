@@ -1,4 +1,4 @@
-"""Shared input helpers that the sprint slices (US04a, US05a) will reuse."""
+"""Tests for the shared input helpers in ``shared/validation.py``, used by every feature."""
 
 import pytest
 
@@ -51,12 +51,12 @@ def test_positive_int_accepts_json_whole_numbers_from_one():
 
 @pytest.mark.parametrize("value", ["1", 1.5, 1.0, True, False, 0, -1, None, [1]])
 def test_positive_int_rejects_text_decimals_booleans_and_non_positive(value):
-    with pytest.raises(ValidationError, match="^centre_id must be a positive whole number$"):
+    with pytest.raises(ValidationError, match=r"^centre_id must be a positive whole number$"):
         positive_int(value, "centre_id")
 
 
 def test_reject_unknown_fields():
     reject_unknown_fields({"a": 1, "b": 2}, {"a", "b", "c"})
     reject_unknown_fields({}, {"a"})
-    with pytest.raises(ValidationError, match="^Unknown field: z$"):
+    with pytest.raises(ValidationError, match=r"^Unknown field: z$"):
         reject_unknown_fields({"a": 1, "z": 2}, {"a"})

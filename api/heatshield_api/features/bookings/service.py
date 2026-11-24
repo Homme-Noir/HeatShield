@@ -1,45 +1,95 @@
-"""US04b booking rules, kept free of HTTP so routes, US08d (approval) and US10f (safeguards) share them.
+"""Business rules for creating and changing cooling-space bookings.
 
-Capacity and closed-centre checks (US04b criteria 3 and 4) belong in `create_booking` and in the
-centre change in `update_booking`, so every way of booking goes through the same rule.
+The rules live here rather than in the routes so they can be tested without HTTP and reused by
+any feature that books a place (for example, approving an AI-suggested allocation).
+
+The central rule is that an active booking needs an open centre with a free place. Every path
+that makes a booking take a place (creating it, moving it to another centre, or reactivating a
+cancelled one) goes through :func:`_check_centre_can_take`, so the rule cannot be bypassed.
+
+Known limitation: the capacity check and the save are separate steps. Two requests for the last
+place arriving at the same moment could both pass the check. Preventing that needs a database
+lock or constraint and is planned as separate work.
+
+Implements user story US04b.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from typing import Any
+
+from sqlalchemy import func, select
 
 from heatshield_api.features.bookings.models import STATUSES, Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
-from heatshield_api.shared.errors import NotFoundError, ValidationError
+from heatshield_api.shared.errors import ConflictError, NotFoundError, ValidationError
+from heatshield_api.shared.validation import positive_int, reject_unknown_fields
 
+#: Fields a client may send when creating a booking. Status is always set by the server.
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
+#: Fields a client may change. The support request is fixed once the booking exists.
 UPDATE_FIELDS = frozenset({"centre_id", "status"})
 
 
-def positive_id(value: object, field: str) -> int:
-    """A JSON whole number of 1 or more. Rejects text ("2"), decimals and true/false."""
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
-        raise ValidationError(f"{field} must be a positive whole number")
-    return value
-
-
-def _reject_unknown_fields(data: Iterable[str], allowed: frozenset[str]) -> None:
-    for field in data:
-        if field not in allowed:
-            raise ValidationError(f"Unknown field: {field}")
-
-
 def _existing_centre(centre_id: int) -> Centre:
+    """Load a centre or fail.
+
+    Raises:
+        NotFoundError: No centre has this id.
+    """
     centre = db.session.get(Centre, centre_id)
     if centre is None:
         raise NotFoundError("Centre not found")
     return centre
 
 
+def active_bookings_at(centre_id: int, *, excluding: int | None = None) -> int:
+    """Count the places currently taken at a centre.
+
+    Places are counted from active bookings each time rather than stored as a running total,
+    so the figure cannot drift out of step with the bookings themselves.
+
+    Args:
+        centre_id: The centre to count.
+        excluding: A booking id to leave out of the count, used when re-checking a booking
+            that already exists so it does not count against itself.
+
+    Returns:
+        The number of active bookings at the centre.
+    """
+    query = select(func.count()).select_from(Booking).where(Booking.centre_id == centre_id, Booking.status == "active")
+    if excluding is not None:
+        query = query.where(Booking.id != excluding)
+    return db.session.scalar(query) or 0
+
+
+def _check_centre_can_take(centre: Centre, *, excluding: int | None = None) -> None:
+    """Make sure a centre can accept one more active booking.
+
+    The closed check comes first so staff see the more useful reason when both apply.
+
+    Args:
+        centre: The centre that would receive the booking.
+        excluding: A booking id to leave out of the capacity count.
+
+    Raises:
+        ConflictError: The centre is closed, or every place is already taken.
+    """
+    if not centre.is_open:
+        raise ConflictError("Centre is closed")
+    if active_bookings_at(centre.id, excluding=excluding) >= centre.capacity:
+        raise ConflictError("Centre is full")
+
+
 def get_booking(booking_id: int) -> Booking:
+    """Load a booking by id.
+
+    Raises:
+        NotFoundError: No booking has this id.
+    """
     booking = db.session.get(Booking, booking_id)
     if booking is None:
         raise NotFoundError("Booking not found")
@@ -47,13 +97,31 @@ def get_booking(booking_id: int) -> Booking:
 
 
 def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
-    """Validate everything first, then save. Nothing is written if any check fails."""
-    _reject_unknown_fields(data, CREATE_FIELDS)
-    centre_id = positive_id(data.get("centre_id"), "centre_id")
-    support_request_id = positive_id(data.get("support_request_id"), "support_request_id")
-    _existing_centre(centre_id)
+    """Create an active booking after checking the input and the centre.
+
+    Every check runs before anything is written, so a refused booking leaves the database
+    unchanged.
+
+    Args:
+        data: The request body. Must contain ``centre_id`` and ``support_request_id`` and
+            nothing else.
+        created_by: Username of the staff member making the booking.
+
+    Returns:
+        The saved booking.
+
+    Raises:
+        ValidationError: A field is missing, unknown, or not a positive whole number.
+        NotFoundError: The centre or the support request does not exist.
+        ConflictError: The centre is closed or full.
+    """
+    reject_unknown_fields(data, CREATE_FIELDS)
+    centre_id = positive_int(data.get("centre_id"), "centre_id")
+    support_request_id = positive_int(data.get("support_request_id"), "support_request_id")
+    centre = _existing_centre(centre_id)
     if db.session.get(SupportRequest, support_request_id) is None:
         raise NotFoundError("Support request not found")
+    _check_centre_can_take(centre)
 
     booking = Booking(
         centre_id=centre_id, support_request_id=support_request_id, status="active", created_by=created_by
@@ -64,21 +132,47 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
 
 
 def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
-    """Move a booking to another centre and/or change its status. All changes are checked before any is applied."""
+    """Move a booking to another centre, change its status, or both.
+
+    All changes are validated before any is applied, so a refused update leaves the booking
+    exactly as it was. Cancelling is always allowed, even at a closed centre, so staff can
+    release places when a centre shuts. The centre check runs only when the booking would
+    newly take a place: moving an active booking, or reactivating a cancelled one.
+
+    Args:
+        booking_id: The booking to change.
+        data: The request body. May contain ``centre_id`` and/or ``status``, and must not be
+            empty.
+
+    Returns:
+        The updated booking.
+
+    Raises:
+        NotFoundError: The booking or the new centre does not exist.
+        ValidationError: The body is empty, has an unknown field, or has an invalid value.
+        ConflictError: The booking would take a place at a closed or full centre.
+    """
     booking = get_booking(booking_id)
     if not data:
         raise ValidationError("A non-empty JSON object is required")
-    _reject_unknown_fields(data, UPDATE_FIELDS)
+    reject_unknown_fields(data, UPDATE_FIELDS)
 
-    changes: dict[str, Any] = {}
+    # Work out the booking's state after the update, keeping current values for fields not sent.
+    centre_id = booking.centre_id
     if "centre_id" in data:
-        changes["centre_id"] = _existing_centre(positive_id(data["centre_id"], "centre_id")).id
+        centre_id = _existing_centre(positive_int(data["centre_id"], "centre_id")).id
+    status = booking.status
     if "status" in data:
         if data["status"] not in STATUSES:
             raise ValidationError(f"status must be one of: {', '.join(STATUSES)}")
-        changes["status"] = data["status"]
+        status = data["status"]
 
-    for field, value in changes.items():
-        setattr(booking, field, value)
+    # An active booking staying at its own centre already holds its place, so it is not re-checked.
+    takes_new_place = status == "active" and (centre_id != booking.centre_id or booking.status != "active")
+    if takes_new_place:
+        _check_centre_can_take(_existing_centre(centre_id), excluding=booking.id)
+
+    booking.centre_id = centre_id
+    booking.status = status
     db.session.commit()
     return booking

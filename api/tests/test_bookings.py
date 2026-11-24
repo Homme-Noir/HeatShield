@@ -1,12 +1,12 @@
-"""US04b: staff create and update cooling-space bookings through the Flask API.
+"""Tests for the cooling-space booking endpoints (``/bookings``).
 
-Criterion 1: staff create and update bookings through the API.
-Criterion 2: invalid or missing input gets a JSON error and the right status code.
-Criteria 3 and 4: bookings at full or closed centres are refused with 409.
-Criterion 5: valid, invalid, full-centre and closed-centre cases are covered by these tests.
+They cover the booking acceptance criteria of user story US04b: staff can create and update
+bookings; invalid or missing input gets a JSON error with the right status code; and bookings
+at full or closed centres are refused with 409 and leave the data unchanged.
 
-Seed centres (see features/centres/seed.py): Riverside Community Hall (40 places, open),
-Elm Street Library (15, open), Old Mill Youth Club (2, open), Station Road Chapel (closed).
+The tests use the fictional seed centres loaded by ``conftest.py`` (see ``centres/seed.py``):
+Riverside Community Hall (40 places), Elm Street Library (15), Old Mill Youth Club (2 places,
+used for capacity tests) and Station Road Chapel (closed).
 """
 
 import pytest
@@ -16,40 +16,65 @@ from heatshield_api.features.bookings import Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.shared.db import db
 
+# Helpers and fixtures
+
 
 def booking_count(app):
+    """Return how many bookings are stored, to prove a refused request saved nothing."""
     with app.app_context():
         return db.session.scalar(select(func.count()).select_from(Booking))
 
 
 def set_centre_open(app, centre_id, is_open):
+    """Open or close a centre directly in the database (there is no endpoint for this yet)."""
     with app.app_context():
         db.session.get(Centre, centre_id).is_open = is_open
         db.session.commit()
 
 
 def centre_id(client, staff, name):
+    """Look up a seed centre's id by name, so tests do not depend on insertion order."""
     return next(c["id"] for c in client.get("/centres", headers=staff).get_json() if c["name"] == name)
+
+
+def book(client, staff, centre, support_request):
+    """Send a create-booking request and return the raw response."""
+    return client.post("/bookings", json={"centre_id": centre, "support_request_id": support_request}, headers=staff)
 
 
 @pytest.fixture
 def support_request_id(client, staff):
+    """Create a support request to attach bookings to, and return its id."""
     body = {"requester_name": "Test Resident", "area": "North", "description": "Needs a cool place this afternoon"}
     return client.post("/support-requests", json=body, headers=staff).get_json()["id"]
 
 
 @pytest.fixture
 def riverside(client, staff):
+    """The id of an open centre with plenty of space."""
     return centre_id(client, staff, "Riverside Community Hall")
 
 
 @pytest.fixture
+def old_mill(client, staff):
+    """The id of an open centre with only two places, so it is quick to fill."""
+    return centre_id(client, staff, "Old Mill Youth Club")
+
+
+@pytest.fixture
+def chapel(client, staff):
+    """The id of the closed seed centre."""
+    return centre_id(client, staff, "Station Road Chapel")
+
+
+@pytest.fixture
 def booking(client, staff, riverside, support_request_id):
+    """An active booking at Riverside, as returned by the API."""
     body = {"centre_id": riverside, "support_request_id": support_request_id}
     return client.post("/bookings", json=body, headers=staff).get_json()
 
 
-# Create
+# Creating bookings
 
 
 def test_staff_can_create_booking(client, staff, riverside, support_request_id):
@@ -121,7 +146,7 @@ def test_create_booking_for_unknown_support_request_is_404(client, staff, rivers
     assert response.get_json()["error"] == "Support request not found"
 
 
-# Read
+# Reading bookings
 
 
 def test_unknown_booking_is_404(client, staff):
@@ -131,7 +156,7 @@ def test_unknown_booking_is_404(client, staff):
     assert response.get_json()["error"] == "Booking not found"
 
 
-# Update
+# Updating bookings
 
 
 def test_staff_can_move_booking_to_another_centre(client, staff, booking):
@@ -183,7 +208,7 @@ def test_invalid_booking_update_is_400_and_booking_unchanged(client, staff, book
     assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
 
 
-# Who may call (full permission rules are US06a)
+# Access control (the full permission rules are tested separately)
 
 
 def test_non_staff_cannot_create_or_update_bookings(client, non_staff, staff, booking, riverside, support_request_id):
@@ -201,23 +226,7 @@ def test_booking_endpoints_need_authentication(client, booking):
     assert client.get(f"/bookings/{booking['id']}").status_code == 401
 
 
-# Full and closed centres (criteria 3 and 4)
-
-
-@pytest.fixture
-def old_mill(client, staff):
-    """Two places."""
-    return centre_id(client, staff, "Old Mill Youth Club")
-
-
-@pytest.fixture
-def chapel(client, staff):
-    """Closed."""
-    return centre_id(client, staff, "Station Road Chapel")
-
-
-def book(client, staff, centre, support_request):
-    return client.post("/bookings", json={"centre_id": centre, "support_request_id": support_request}, headers=staff)
+# Full and closed centres
 
 
 def test_booking_at_full_centre_is_409_and_not_saved(app, client, staff, old_mill, support_request_id):

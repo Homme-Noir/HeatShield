@@ -1,6 +1,7 @@
-"""Cooling-space bookings slice. US04b (create, update); later US08d, US10f and the Sprint 2 closure change.
+"""Cooling-space bookings: reserving places at cooling centres for support requests.
 
-Other slices book through `create_booking` so the same rules apply everywhere.
+Other features should book places through :func:`create_booking` and :func:`update_booking`
+rather than writing :class:`Booking` rows directly, so the open and capacity rules always apply.
 """
 
 from heatshield_api.features.bookings.models import Booking
