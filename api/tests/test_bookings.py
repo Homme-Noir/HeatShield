@@ -1,0 +1,178 @@
+"""US04b: staff create and update cooling-space bookings through the Flask API.
+
+Acceptance criterion 1: "Staff can create and update cooling-space bookings through Flask API
+endpoints." Input errors are covered here too, because an endpoint that accepts bad data is not
+working. Capacity and closed-centre refusals (criteria 3 and 4) have their own tests.
+
+Seed centres (see features/centres/seed.py): Riverside Community Hall (40 places, open),
+Elm Street Library (15, open), Station Road Chapel (closed).
+"""
+
+import pytest
+
+
+def centre_id(client, staff, name):
+    return next(c["id"] for c in client.get("/centres", headers=staff).get_json() if c["name"] == name)
+
+
+@pytest.fixture
+def support_request_id(client, staff):
+    body = {"requester_name": "Test Resident", "area": "North", "description": "Needs a cool place this afternoon"}
+    return client.post("/support-requests", json=body, headers=staff).get_json()["id"]
+
+
+@pytest.fixture
+def riverside(client, staff):
+    return centre_id(client, staff, "Riverside Community Hall")
+
+
+@pytest.fixture
+def booking(client, staff, riverside, support_request_id):
+    body = {"centre_id": riverside, "support_request_id": support_request_id}
+    return client.post("/bookings", json=body, headers=staff).get_json()
+
+
+# Create
+
+
+def test_staff_can_create_booking(client, staff, riverside, support_request_id):
+    response = client.post(
+        "/bookings", json={"centre_id": riverside, "support_request_id": support_request_id}, headers=staff
+    )
+
+    assert response.status_code == 201
+    body = response.get_json()
+    assert isinstance(body["id"], int)
+    assert body["centre_id"] == riverside
+    assert body["support_request_id"] == support_request_id
+    assert body["status"] == "active"
+    assert body["created_by"] == "sam"
+
+
+def test_created_booking_is_saved_and_can_be_read_back(client, staff, booking):
+    response = client.get(f"/bookings/{booking['id']}", headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json() == booking
+
+
+def test_create_booking_with_missing_fields_is_400(client, staff):
+    response = client.post("/bookings", json={}, headers=staff)
+
+    assert response.status_code == 400
+    assert "centre_id" in response.get_json()["error"]
+
+
+@pytest.mark.parametrize("bad", ["1", 1.5, True, 0, -3, None])
+def test_create_booking_with_non_positive_whole_number_id_is_400(client, staff, support_request_id, bad):
+    response = client.post("/bookings", json={"centre_id": bad, "support_request_id": support_request_id}, headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "centre_id must be a positive whole number"
+
+
+def test_create_booking_with_unknown_field_is_400(client, staff, riverside, support_request_id):
+    body = {"centre_id": riverside, "support_request_id": support_request_id, "status": "cancelled"}
+
+    response = client.post("/bookings", json=body, headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Unknown field: status"
+
+
+def test_create_booking_without_json_object_is_400(client, staff):
+    response = client.post("/bookings", data="not json", headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_create_booking_at_unknown_centre_is_404(client, staff, support_request_id):
+    response = client.post("/bookings", json={"centre_id": 9999, "support_request_id": support_request_id}, headers=staff)
+
+    assert response.status_code == 404
+    assert response.get_json()["error"] == "Centre not found"
+
+
+def test_create_booking_for_unknown_support_request_is_404(client, staff, riverside):
+    response = client.post("/bookings", json={"centre_id": riverside, "support_request_id": 9999}, headers=staff)
+
+    assert response.status_code == 404
+    assert response.get_json()["error"] == "Support request not found"
+
+
+# Read
+
+
+def test_unknown_booking_is_404(client, staff):
+    response = client.get("/bookings/9999", headers=staff)
+
+    assert response.status_code == 404
+    assert response.get_json()["error"] == "Booking not found"
+
+
+# Update
+
+
+def test_staff_can_move_booking_to_another_centre(client, staff, booking):
+    elm_street = centre_id(client, staff, "Elm Street Library")
+
+    response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": elm_street}, headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json()["centre_id"] == elm_street
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json()["centre_id"] == elm_street
+
+
+def test_staff_can_cancel_booking(client, staff, booking):
+    response = client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json()["status"] == "cancelled"
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json()["status"] == "cancelled"
+
+
+def test_update_unknown_booking_is_404(client, staff):
+    response = client.patch("/bookings/9999", json={"status": "cancelled"}, headers=staff)
+
+    assert response.status_code == 404
+    assert response.get_json()["error"] == "Booking not found"
+
+
+def test_move_booking_to_unknown_centre_is_404_and_booking_unchanged(client, staff, booking):
+    response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": 9999}, headers=staff)
+
+    assert response.status_code == 404
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ({}, "A non-empty JSON object is required"),
+        ({"status": "pending"}, "status must be one of: active, cancelled"),
+        ({"support_request_id": 1}, "Unknown field: support_request_id"),
+        ({"centre_id": "2"}, "centre_id must be a positive whole number"),
+    ],
+)
+def test_invalid_booking_update_is_400_and_booking_unchanged(client, staff, booking, body, error):
+    response = client.patch(f"/bookings/{booking['id']}", json=body, headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == error
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
+
+
+# Who may call (full permission rules are US06a)
+
+
+def test_non_staff_cannot_create_or_update_bookings(client, non_staff, staff, booking, riverside, support_request_id):
+    body = {"centre_id": riverside, "support_request_id": support_request_id}
+
+    assert client.post("/bookings", json=body, headers=non_staff).status_code == 403
+    assert client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=non_staff).status_code == 403
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json()["status"] == "active"
+
+
+def test_booking_endpoints_need_authentication(client, booking):
+    assert client.post("/bookings", json={}).status_code == 401
+    assert client.get(f"/bookings/{booking['id']}").status_code == 401
