@@ -65,7 +65,9 @@ def test_create_booking_with_missing_fields_is_400(client, staff):
 
 @pytest.mark.parametrize("bad", ["1", 1.5, True, 0, -3, None])
 def test_create_booking_with_non_positive_whole_number_id_is_400(client, staff, support_request_id, bad):
-    response = client.post("/bookings", json={"centre_id": bad, "support_request_id": support_request_id}, headers=staff)
+    response = client.post(
+        "/bookings", json={"centre_id": bad, "support_request_id": support_request_id}, headers=staff
+    )
 
     assert response.status_code == 400
     assert response.get_json()["error"] == "centre_id must be a positive whole number"
@@ -87,7 +89,9 @@ def test_create_booking_without_json_object_is_400(client, staff):
 
 
 def test_create_booking_at_unknown_centre_is_404(client, staff, support_request_id):
-    response = client.post("/bookings", json={"centre_id": 9999, "support_request_id": support_request_id}, headers=staff)
+    response = client.post(
+        "/bookings", json={"centre_id": 9999, "support_request_id": support_request_id}, headers=staff
+    )
 
     assert response.status_code == 404
     assert response.get_json()["error"] == "Centre not found"
@@ -169,7 +173,9 @@ def test_non_staff_cannot_create_or_update_bookings(client, non_staff, staff, bo
     body = {"centre_id": riverside, "support_request_id": support_request_id}
 
     assert client.post("/bookings", json=body, headers=non_staff).status_code == 403
-    assert client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=non_staff).status_code == 403
+    assert (
+        client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=non_staff).status_code == 403
+    )
     assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json()["status"] == "active"
 
 
