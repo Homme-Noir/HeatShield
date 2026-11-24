@@ -214,3 +214,48 @@ def test_us05a_rejects_unsupported_status_filter(client, staff):
 
     assert response.status_code == 400
     assert response.get_json()["error"] == "Invalid status"
+
+def test_us05a_saves_category_and_priority(client, staff, valid_request):
+    request_data = {
+        **valid_request,
+        "category": "welfare_check",
+        "priority": "high",
+    }
+    created = client.post("/support-requests", json=request_data, headers=staff)
+    assert created.status_code == 201
+
+    request_id = created.get_json()["id"]
+    response = client.get(f"/support-requests/{request_id}", headers=staff)
+    assert response.status_code == 200
+
+    saved_request = response.get_json()
+    assert saved_request["category"] == "welfare_check"
+    assert saved_request["priority"] == "high"
+
+def test_us05a_filters_by_category_and_priority(client, staff, valid_request):
+    welfare = client.post(
+        "/support-requests",
+        json={**valid_request, "category": "welfare_check", "priority": "low"},
+        headers=staff,
+    )
+    cooling = client.post(
+        "/support-requests",
+        json={**valid_request, "category": "cooling_support", "priority": "high"},
+        headers=staff,
+    )
+    assert welfare.status_code == 201
+    assert cooling.status_code == 201
+
+    by_category = client.get(
+        "/support-requests?category=welfare_check", headers=staff
+    )
+    by_priority = client.get("/support-requests?priority=high", headers=staff)
+
+    assert by_category.status_code == 200
+    assert by_priority.status_code == 200
+    assert [item["id"] for item in by_category.get_json()] == [
+        welfare.get_json()["id"]
+    ]
+    assert [item["id"] for item in by_priority.get_json()] == [
+        cooling.get_json()["id"]
+    ]

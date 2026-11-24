@@ -38,12 +38,21 @@ def create_blueprint() -> Blueprint:
         for field, limit in limits.items():
             if len(data[field].strip()) > limit:
                 return jsonify({"error": f"{field} exceeds {limit} characters"}), 400
+        category = data.get("category", "other")
+        priority = data.get("priority", "medium")
 
+        if category not in ("welfare_check", "cooling_support", "other"):
+            return jsonify({"error": "Invalid category"}), 400
+
+        if priority not in ("low", "medium", "high"):
+            return jsonify({"error": "Invalid priority"}), 400
         support_request = SupportRequest(
             requester_name=data["requester_name"].strip(),
             area=data["area"].strip(),
             description=data["description"].strip(),
             status="pending",
+            category=category,
+            priority=priority,
         )
 
         db.session.add(support_request)
@@ -65,7 +74,18 @@ def create_blueprint() -> Blueprint:
             if status not in {"pending", "in_progress", "completed"}:
                 return jsonify({"error": "Invalid status"}), 400
             query = query.where(SupportRequest.status == status)
+        category = request.args.get("category", "").strip()
+        priority = request.args.get("priority", "").strip()
 
+        if category:
+            if category not in ("welfare_check", "cooling_support", "other"):
+                return jsonify({"error": "Invalid category"}), 400
+            query = query.where(SupportRequest.category == category)
+
+        if priority:
+            if priority not in ("low", "medium", "high"):
+                return jsonify({"error": "Invalid priority"}), 400
+            query = query.where(SupportRequest.priority == priority)
         records = db.session.scalars(query).all()
         return jsonify([record.to_dict() for record in records])
 
