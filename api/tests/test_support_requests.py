@@ -259,3 +259,16 @@ def test_us05a_filters_by_category_and_priority(client, staff, valid_request):
     assert [item["id"] for item in by_priority.get_json()] == [
         cooling.get_json()["id"]
     ]
+
+def test_us05a_rejects_invalid_category(client, staff):
+    response = client.get("/support-requests?category=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid category"
+
+
+def test_us05a_rejects_invalid_priority(client, staff):
+    response = client.get("/support-requests?priority=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid priority"
