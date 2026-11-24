@@ -9,7 +9,7 @@ Tests: Creation, retrieval, updates, validation,
 persistence and access control.
 """
 
-import pytest  # pylint: disable=import-error
+import pytest
 
 
 @pytest.fixture
@@ -132,3 +132,116 @@ def test_us04a_t10_non_staff_cannot_update(client, staff, non_staff, valid_reque
     )
 
     assert response.status_code == 403
+
+
+def test_us04a_t11_name_too_long(client, staff, valid_request):
+    """Reject requester names exceeding 120 characters."""
+    valid_request["requester_name"] = "A" * 121
+
+    response = client.post("/support-requests", json=valid_request, headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_us04a_t12_wrong_data_type(client, staff, valid_request):
+    """Reject non-string requester names."""
+    valid_request["requester_name"] = 12345
+
+    response = client.post("/support-requests", json=valid_request, headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_us04a_t13_control_characters(client, staff, valid_request):
+    """Reject hidden control characters in requester names."""
+    valid_request["requester_name"] = "Test\x00Resident"
+
+    response = client.post("/support-requests", json=valid_request, headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_us04a_t14_newline_in_name(client, staff, valid_request):
+    """Reject multiline requester names."""
+    valid_request["requester_name"] = "Test\nResident"
+
+    response = client.post("/support-requests", json=valid_request, headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_us04a_t15_unknown_post_field(client, staff, valid_request):
+    """Reject unexpected fields during creation."""
+    valid_request["unknown_field"] = "invalid"
+
+    response = client.post("/support-requests", json=valid_request, headers=staff)
+
+    assert response.status_code == 400
+
+
+def test_us04a_t16_unknown_patch_field(client, staff, valid_request):
+    """Reject unexpected fields during updates."""
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
+
+    response = client.patch(
+        f"/support-requests/{created['id']}",
+        json={"unknown_field": "invalid"},
+        headers=staff,
+    )
+
+    assert response.status_code == 400
+
+
+def test_us04a_t17_empty_patch(client, staff, valid_request):
+    """Reject empty update requests."""
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
+
+    response = client.patch(
+        f"/support-requests/{created['id']}",
+        json={},
+        headers=staff,
+    )
+
+    assert response.status_code == 400
+
+
+def test_us04a_t18_update_nonexistent_request(client, staff):
+    """Return 404 when updating a nonexistent request."""
+    response = client.patch(
+        "/support-requests/999999",
+        json={"status": "in_progress"},
+        headers=staff,
+    )
+
+    assert response.status_code == 404
+
+
+def test_us04a_t19_non_staff_cannot_list(client, non_staff):
+    """Prevent non-staff from viewing the request list."""
+    response = client.get("/support-requests", headers=non_staff)
+
+    assert response.status_code == 403
+
+
+def test_us04a_t20_non_staff_cannot_retrieve(client, staff, non_staff, valid_request):
+    """Prevent non-staff from viewing individual requests."""
+    created = client.post("/support-requests", json=valid_request, headers=staff).get_json()
+
+    response = client.get(
+        f"/support-requests/{created['id']}",
+        headers=non_staff,
+    )
+
+    assert response.status_code == 403
+
+
+def test_us04a_t21_invalid_json_object(client, staff):
+    """Reject JSON payloads that are not objects."""
+    response = client.post(
+        "/support-requests",
+        json=["invalid", "payload"],
+        headers=staff,
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "A JSON object is required"

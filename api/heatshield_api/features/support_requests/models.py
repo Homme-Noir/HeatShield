@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from heatshield_api.shared.db import db
 
 
-class SupportRequest(db.Model):
+class SupportRequest(db.Model):  # type: ignore[name-defined,misc]
     """A fictional heatwave support request."""
 
     __tablename__ = "support_requests"
