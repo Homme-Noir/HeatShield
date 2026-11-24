@@ -8,7 +8,7 @@ import click
 from flask import Flask, Response, jsonify
 from flask.typing import ResponseReturnValue
 
-from heatshield_api.features import centres
+from heatshield_api.features import centres, support_requests
 from heatshield_api.settings import Settings
 from heatshield_api.shared.db import db, migrate
 from heatshield_api.shared.errors import register_error_handlers
@@ -48,4 +48,5 @@ def create_app(settings: Settings | None = None) -> Flask:
         click.echo(f"Added {centres.seed_centres()} centres.")
 
     app.register_blueprint(centres.create_blueprint())
+    app.register_blueprint(support_requests.create_blueprint())  # pylint: disable=no-member
     return app
