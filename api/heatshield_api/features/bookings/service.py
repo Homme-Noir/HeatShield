@@ -11,7 +11,7 @@ Known limitation: the capacity check and the save are separate steps. Two reques
 place arriving at the same moment could both pass the check. Preventing that needs a database
 lock or constraint and is planned as separate work.
 
-Implements user story US04b.
+Implements user story US04b. :func:`centre_availability` adds the availability view for US07b.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 
 from heatshield_api.features.bookings.models import STATUSES, Booking
 from heatshield_api.features.centres import Centre
@@ -46,6 +46,14 @@ def _existing_centre(centre_id: int) -> Centre:
     return centre
 
 
+def _takes_a_place() -> ColumnElement[bool]:
+    """The one rule for which bookings use up a place: only active ones (cancelled ones do not).
+
+    Both the capacity check and the availability view use this, so they cannot disagree.
+    """
+    return Booking.status == "active"
+
+
 def active_bookings_at(centre_id: int, *, excluding: int | None = None) -> int:
     """Count the places currently taken at a centre.
 
@@ -60,7 +68,7 @@ def active_bookings_at(centre_id: int, *, excluding: int | None = None) -> int:
     Returns:
         The number of active bookings at the centre.
     """
-    query = select(func.count()).select_from(Booking).where(Booking.centre_id == centre_id, Booking.status == "active")
+    query = select(func.count()).select_from(Booking).where(Booking.centre_id == centre_id, _takes_a_place())
     if excluding is not None:
         query = query.where(Booking.id != excluding)
     return db.session.scalar(query) or 0
@@ -82,6 +90,37 @@ def _check_centre_can_take(centre: Centre, *, excluding: int | None = None) -> N
         raise ConflictError("Centre is closed")
     if active_bookings_at(centre.id, excluding=excluding) >= centre.capacity:
         raise ConflictError("Centre is full")
+
+
+def centre_availability() -> list[dict[str, Any]]:
+    """List every centre with its booked and remaining places and whether it can take a booking.
+
+    Booked places are counted from active bookings in one grouped query. Centres with no active
+    bookings do not appear in that query's result at all, so they are given 0 explicitly.
+    Remaining places never go below 0, even if a centre's capacity is later lowered below the
+    places already booked; such a centre is shown as full.
+
+    ``can_book`` follows the same rule as :func:`_check_centre_can_take`: the centre must be open
+    and have a free place. The view therefore never offers a centre the booking endpoint refuses.
+
+    Implements user story US07b (acceptance criteria 1 and 2).
+
+    Returns:
+        One dictionary per centre, sorted by name, with the centre's own fields plus
+        ``booked``, ``remaining`` and ``can_book``.
+    """
+    booked_query = select(Booking.centre_id, func.count()).where(_takes_a_place()).group_by(Booking.centre_id)
+    booked_by_centre = {centre_id: count for centre_id, count in db.session.execute(booked_query)}
+    centres = db.session.scalars(select(Centre).order_by(Centre.name)).all()
+
+    rows = []
+    for centre in centres:
+        booked = booked_by_centre.get(centre.id, 0)
+        remaining = max(centre.capacity - booked, 0)
+        rows.append(
+            {**centre.to_dict(), "booked": booked, "remaining": remaining, "can_book": centre.is_open and remaining > 0}
+        )
+    return rows
 
 
 def get_booking(booking_id: int) -> Booking:

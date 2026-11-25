@@ -1,0 +1,38 @@
+{% extends "core/base.html" %}
+{% block title %}Dashboard | HeatShield{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<h2>Support requests</h2>
+<table>
+  <thead><tr><th>Outstanding</th><th>Completed</th><th>Total</th></tr></thead>
+  <tbody>
+  <tr>
+    <td data-label="Outstanding">{{ counts.outstanding }}</td>
+    <td data-label="Completed">{{ counts.completed }}</td>
+    <td data-label="Total">{{ counts.total }}</td>
+  </tr>
+  </tbody>
+</table>
+
+<h2>Cooling centre availability</h2>
+{% if centres %}
+<table>
+  <thead><tr><th>Name</th><th>Area</th><th>Capacity</th><th>Booked</th><th>Remaining</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for c in centres %}
+  <tr{% if not c.can_book %} class="unavailable"{% endif %}>
+    <td data-label="Name">{{ c.name }}</td>
+    <td data-label="Area">{{ c.area }}</td>
+    <td data-label="Capacity">{{ c.capacity }}</td>
+    <td data-label="Booked">{{ c.booked }}</td>
+    <td data-label="Remaining">{{ c.remaining }}</td>
+    <td data-label="Status">{% if not c.is_open %}<span class="tag-closed">Closed</span>{% elif not c.can_book %}<span class="tag-full">Full</span>{% else %}Open{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No centres yet. Run <code>python heatshield_execute.py seed</code> to load the fictional ones.</p>
+{% endif %}
+{% endblock %}

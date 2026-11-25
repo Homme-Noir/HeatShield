@@ -56,6 +56,8 @@ Empty slice folders mark where the stories go: `features/support_requests` (US04
 | --------------- | -------------- | --------------------------------------------------------- |
 | `GET /health`   | anyone         | liveness check, `{"status": "ok"}`                        |
 | `GET /centres`  | signed-in user | list centres: `id`, `name`, `area`, `capacity`, `is_open` |
+| `GET /availability` | staff | each centre plus `booked`, `remaining`, `can_book` (US07b) |
+| `GET /support-requests/counts` | staff | `outstanding`, `completed`, `total` (US07b) |
 
 Errors are JSON: `{"error": "message"}` with status 400 (bad input), 401 (not signed in), 403 (not
 staff), 404, 409 (conflict), 413 (body over 64 KB) or 500. Every call except `/health` needs:

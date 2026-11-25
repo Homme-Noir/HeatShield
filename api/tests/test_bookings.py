@@ -10,61 +10,9 @@ used for capacity tests) and Station Road Chapel (closed).
 """
 
 import pytest
-from sqlalchemy import func, select
+from booking_helpers import book, booking_count, centre_id, set_centre_open
 
-from heatshield_api.features.bookings import Booking
-from heatshield_api.features.centres import Centre
-from heatshield_api.shared.db import db
-
-# Helpers and fixtures
-
-
-def booking_count(app):
-    """Return how many bookings are stored, to prove a refused request saved nothing."""
-    with app.app_context():
-        return db.session.scalar(select(func.count()).select_from(Booking))
-
-
-def set_centre_open(app, centre_id, is_open):
-    """Open or close a centre directly in the database (there is no endpoint for this yet)."""
-    with app.app_context():
-        db.session.get(Centre, centre_id).is_open = is_open
-        db.session.commit()
-
-
-def centre_id(client, staff, name):
-    """Look up a seed centre's id by name, so tests do not depend on insertion order."""
-    return next(c["id"] for c in client.get("/centres", headers=staff).get_json() if c["name"] == name)
-
-
-def book(client, staff, centre, support_request):
-    """Send a create-booking request and return the raw response."""
-    return client.post("/bookings", json={"centre_id": centre, "support_request_id": support_request}, headers=staff)
-
-
-@pytest.fixture
-def support_request_id(client, staff):
-    """Create a support request to attach bookings to, and return its id."""
-    body = {"requester_name": "Test Resident", "area": "North", "description": "Needs a cool place this afternoon"}
-    return client.post("/support-requests", json=body, headers=staff).get_json()["id"]
-
-
-@pytest.fixture
-def riverside(client, staff):
-    """The id of an open centre with plenty of space."""
-    return centre_id(client, staff, "Riverside Community Hall")
-
-
-@pytest.fixture
-def old_mill(client, staff):
-    """The id of an open centre with only two places, so it is quick to fill."""
-    return centre_id(client, staff, "Old Mill Youth Club")
-
-
-@pytest.fixture
-def chapel(client, staff):
-    """The id of the closed seed centre."""
-    return centre_id(client, staff, "Station Road Chapel")
+# Fixtures (shared helpers and centre fixtures live in booking_helpers.py and conftest.py)
 
 
 @pytest.fixture

@@ -10,6 +10,7 @@ from __future__ import annotations
 from flask import Blueprint, jsonify, request
 from flask.typing import ResponseReturnValue
 
+from heatshield_api.features.support_requests import service
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import NotFoundError, ValidationError
@@ -53,6 +54,12 @@ def create_blueprint() -> Blueprint:
         records = db.session.scalars(db.select(SupportRequest).order_by(SupportRequest.id)).all()
 
         return jsonify([record.to_dict() for record in records])
+
+    @bp.get("/support-requests/counts")
+    @require_actor(staff=True)
+    def count_support_requests() -> ResponseReturnValue:
+        """Return how many requests are outstanding and completed, and the total (US07b)."""
+        return jsonify(service.request_counts())
 
     @bp.get("/support-requests/<int:request_id>")
     @require_actor(staff=True)
