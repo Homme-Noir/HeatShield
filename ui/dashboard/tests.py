@@ -5,6 +5,7 @@ centres tests do) and checks what the page shows. The API tests in ``api/tests``
 numbers themselves are right; these prove the page displays them and marks full or closed centres.
 """
 
+from unittest import skip
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -47,6 +48,12 @@ AVAILABILITY = [
     },
 ]
 COUNTS = {"outstanding": 2, "completed": 1, "total": 3}
+# Ids 7 to 9 so they can never be confused with centre ids 1 to 3 in the page's <option> tags.
+REQUESTS = [
+    {"id": 7, "requester_name": "Ada Okafor", "area": "North", "description": "Needs cooling", "status": "pending"},
+    {"id": 8, "requester_name": "Ben Price", "area": "East", "description": "Needs water", "status": "in_progress"},
+    {"id": 9, "requester_name": "Cara Lee", "area": "West", "description": "Already helped", "status": "completed"},
+]
 
 
 @patch("dashboard.views.client.request_counts", return_value=COUNTS)
@@ -58,6 +65,9 @@ class DashboardTests(TestCase):
 
     def setUp(self):
         self.client.force_login(self.user)
+        patcher = patch("dashboard.views.client.support_requests", return_value=REQUESTS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def test_anonymous_is_sent_to_login(self, _availability, _counts):
         self.client.logout()
@@ -109,3 +119,94 @@ class DashboardTests(TestCase):
         body = self.client.get(URL).content.decode()
         self.assertIn('name="viewport"', body)
         self.assertIn('data-label="Remaining"', body)
+
+
+@patch("dashboard.views.client.request_counts", return_value=COUNTS)
+@patch("dashboard.views.client.availability", return_value=AVAILABILITY)
+@patch("dashboard.views.client.support_requests", return_value=REQUESTS)
+class BookingFormTests(TestCase):
+    """US07c criterion 1: create a booking from the dashboard."""
+
+    BOOK_URL = "/dashboard/bookings/"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user("sam", password="x" * 12, is_staff=True)
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def test_form_offers_only_open_requests(self, _requests, _availability, _counts):
+        body = self.client.get(URL).content.decode()
+        self.assertIn('<option value="7">', body)
+        self.assertIn('<option value="8">', body)
+        self.assertNotIn('<option value="9">', body)
+
+    def test_form_offers_only_centres_that_can_take_a_booking(self, _requests, _availability, _counts):
+        body = self.client.get(URL).content.decode()
+        self.assertIn('<option value="1">', body)
+        self.assertNotIn('<option value="2">', body)
+        self.assertNotIn('<option value="3">', body)
+
+    def test_form_is_protected_against_csrf(self, _requests, _availability, _counts):
+        self.assertContains(self.client.get(URL), "csrfmiddlewaretoken")
+
+    def test_no_open_requests_hides_the_form(self, requests, _availability, _counts):
+        requests.return_value = [REQUESTS[2]]
+        resp = self.client.get(URL)
+        self.assertContains(resp, "No open requests to book.")
+        self.assertNotContains(resp, 'name="support_request_id"')
+
+    def test_no_bookable_centre_hides_the_form(self, _requests, availability, _counts):
+        availability.return_value = AVAILABILITY[1:]
+        resp = self.client.get(URL)
+        self.assertContains(resp, "No centre has places left.")
+        self.assertNotContains(resp, 'name="centre_id"')
+
+    @patch("dashboard.views.client.create_booking", return_value={"id": 5, "status": "active"})
+    def test_valid_booking_is_sent_to_the_api_and_confirmed(self, create, _requests, _availability, _counts):
+        resp = self.client.post(self.BOOK_URL, {"support_request_id": "7", "centre_id": "1"}, follow=True)
+        self.assertRedirects(resp, URL)
+        create.assert_called_once_with(self.user, centre_id=1, support_request_id=7)
+        self.assertContains(resp, "Booking saved.")
+
+    @patch("dashboard.views.client.create_booking", side_effect=ApiError("Centre is full", 409))
+    def test_refused_booking_shows_the_api_reason(self, _create, _requests, _availability, _counts):
+        resp = self.client.post(self.BOOK_URL, {"support_request_id": "7", "centre_id": "1"}, follow=True)
+        self.assertRedirects(resp, URL)
+        self.assertContains(resp, "Booking not saved: Centre is full")
+
+    @patch("dashboard.views.client.create_booking")
+    def test_missing_or_non_numeric_choice_is_rejected_without_calling_the_api(
+        self, create, _requests, _availability, _counts
+    ):
+        for data in ({}, {"support_request_id": "7"}, {"support_request_id": "seven", "centre_id": "1"}):
+            resp = self.client.post(self.BOOK_URL, data, follow=True)
+            self.assertContains(resp, "Choose a request and a centre.")
+        create.assert_not_called()
+
+    @patch("dashboard.views.client.create_booking", side_effect=ApiError("The HeatShield API is not reachable."))
+    def test_api_down_shows_error_page(self, _create, _requests, _availability, _counts):
+        resp = self.client.post(self.BOOK_URL, {"support_request_id": "7", "centre_id": "1"})
+        self.assertContains(resp, "not reachable", status_code=503)
+
+    def test_get_is_not_allowed(self, _requests, _availability, _counts):
+        self.assertEqual(self.client.get(self.BOOK_URL).status_code, 405)
+
+    def test_anonymous_is_sent_to_login(self, _requests, _availability, _counts):
+        self.client.logout()
+        resp = self.client.post(self.BOOK_URL, {"support_request_id": "7", "centre_id": "1"})
+        self.assertRedirects(resp, f"/accounts/login/?next={self.BOOK_URL}", fetch_redirect_response=False)
+
+
+class StatusFormTests(TestCase):
+    """US07c criterion 2 (Kayode): change a request's status from the dashboard."""
+
+    @skip("US07c criterion 2: Kayode's part. Remove this line and write the test, then the form.")
+    def test_changing_status_saves_it_and_shows_it(self):
+        # Suggested shape, mirroring BookingFormTests:
+        #   POST /dashboard/requests/<id>/status/ with {"status": "completed"}
+        #   -> client.update_status(user, request_id=<id>, status="completed") is called
+        #   -> redirect to /dashboard/ with a "Status updated." message
+        #   An invalid status or an ApiError shows a message and changes nothing.
+        raise NotImplementedError

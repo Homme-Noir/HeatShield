@@ -1,18 +1,53 @@
+from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import render
+from django.shortcuts import redirect, render
+from django.views.decorators.http import require_POST
 
 from core.api import ApiError
 from core.responses import api_error_page
 from dashboard import client
 
+#: Requests that can still be booked. Completed requests are not offered (US07c: "an open request").
+OPEN_STATUSES = ("pending", "in_progress")
+#: API refusals that are the user's to fix, so they are shown as a message on the dashboard.
+REFUSALS = (400, 404, 409)
+
 
 @login_required
 def show(request: HttpRequest) -> HttpResponse:
-    """Availability per cooling centre and outstanding/completed request counts (US07b)."""
+    """Availability, request counts (US07b) and the booking form (US07c)."""
     try:
         centres = client.availability(request.user)
         counts = client.request_counts(request.user)
+        all_requests = client.support_requests(request.user)
     except ApiError as exc:
         return api_error_page(request, exc)
-    return render(request, "dashboard/show.html", {"centres": centres, "counts": counts})
+    context = {
+        "centres": centres,
+        "counts": counts,
+        "open_requests": [r for r in all_requests if r["status"] in OPEN_STATUSES],
+        "bookable_centres": [c for c in centres if c["can_book"]],
+    }
+    return render(request, "dashboard/show.html", context)
+
+
+@login_required
+@require_POST
+def create_booking(request: HttpRequest) -> HttpResponse:
+    """Book a place for a request at a centre, then return to the dashboard (US07c criterion 1)."""
+    try:
+        support_request_id = int(request.POST["support_request_id"])
+        centre_id = int(request.POST["centre_id"])
+    except (KeyError, ValueError):
+        messages.error(request, "Choose a request and a centre.")
+        return redirect("dashboard:show")
+    try:
+        client.create_booking(request.user, centre_id=centre_id, support_request_id=support_request_id)
+    except ApiError as exc:
+        if exc.status in REFUSALS:
+            messages.error(request, f"Booking not saved: {exc}")
+            return redirect("dashboard:show")
+        return api_error_page(request, exc)
+    messages.success(request, "Booking saved.")
+    return redirect("dashboard:show")

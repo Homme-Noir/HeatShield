@@ -153,12 +153,15 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
         ValidationError: A field is missing, unknown, or not a positive whole number.
         NotFoundError: The centre or the support request does not exist.
         ConflictError: The centre is closed or full.
+
+    A ``pending`` support request moves to ``in_progress`` when it is booked (US07c).
     """
     reject_unknown_fields(data, CREATE_FIELDS)
     centre_id = positive_int(data.get("centre_id"), "centre_id")
     support_request_id = positive_int(data.get("support_request_id"), "support_request_id")
     centre = _existing_centre(centre_id)
-    if db.session.get(SupportRequest, support_request_id) is None:
+    support_request = db.session.get(SupportRequest, support_request_id)
+    if support_request is None:
         raise NotFoundError("Support request not found")
     _check_centre_can_take(centre)
 
@@ -166,6 +169,10 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
         centre_id=centre_id, support_request_id=support_request_id, status="active", created_by=created_by
     )
     db.session.add(booking)
+    # US07c: a booked request is being acted on. Saved in the same commit as the booking, so a
+    # refused or failed booking never leaves the request's status changed.
+    if support_request.status == "pending":
+        support_request.status = "in_progress"
     db.session.commit()
     return booking
 

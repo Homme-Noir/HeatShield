@@ -15,6 +15,28 @@
   </tbody>
 </table>
 
+<h2>Book a place</h2>
+{% if not open_requests %}
+<p>No open requests to book.</p>
+{% elif not bookable_centres %}
+<p>No centre has places left.</p>
+{% else %}
+<form method="post" action="{% url 'dashboard:create_booking' %}" class="stack">
+  {% csrf_token %}
+  <label for="support_request_id">Request</label>
+  <select id="support_request_id" name="support_request_id" required>
+    {% for r in open_requests %}<option value="{{ r.id }}">#{{ r.id }} {{ r.requester_name }} ({{ r.area }}, {{ r.status }})</option>
+    {% endfor %}
+  </select>
+  <label for="centre_id">Cooling centre</label>
+  <select id="centre_id" name="centre_id" required>
+    {% for c in bookable_centres %}<option value="{{ c.id }}">{{ c.name }} ({{ c.remaining }} left)</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Book place</button>
+</form>
+{% endif %}
+
 <h2>Cooling centre availability</h2>
 {% if centres %}
 <table>
