@@ -63,3 +63,18 @@ def test_dev_settings_only_for_setup_and_servers(monkeypatch):
     test_envs = [env for args, env in seen if "pytest" in args or "test" in args]
     assert all(env == hx.DEV for env in migrate_envs)
     assert all(env is None for env in test_envs)
+
+
+def test_check_runs_everything_ci_needs_in_order(monkeypatch):
+    calls = []
+    monkeypatch.setattr(hx, "run", lambda *a, cwd=hx.ROOT, env=None: calls.append(a))
+    hx.main(["check"])
+    tools = [a[1] for a in calls if a[0] == "-m"]
+    first = {tool: tools.index(tool) for tool in ("ruff", "mypy", "coverage", "pip_audit")}
+    assert first["ruff"] < first["mypy"] < first["coverage"] < first["pip_audit"]
+
+
+def test_ci_runs_check_on_the_oldest_supported_python():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text()
+    assert "python heatshield_execute.py check" in ci
+    assert '"3.10"' in ci

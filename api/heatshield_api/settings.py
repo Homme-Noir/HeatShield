@@ -25,10 +25,16 @@ class Settings:
     env: str = "production"
     testing: bool = False
     max_body_bytes: int = MAX_BODY_BYTES
+    docs_enabled: bool = False
 
     @property
     def is_development(self) -> bool:
         return self.env == "development" or self.testing
+
+    @property
+    def docs_visible(self) -> bool:
+        """Serve /openapi.json and /docs. Off in production unless HEATSHIELD_API_DOCS=1."""
+        return self.docs_enabled or self.is_development
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -37,6 +43,7 @@ class Settings:
             database_url=env.get("HEATSHIELD_DATABASE_URL", DEFAULT_DATABASE_URL),
             service_token=env.get("HEATSHIELD_SERVICE_TOKEN", ""),
             env=env.get("HEATSHIELD_ENV", "production"),
+            docs_enabled=env.get("HEATSHIELD_API_DOCS", "") == "1",
         )
 
     def validated(self) -> Settings:

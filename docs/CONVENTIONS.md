@@ -19,6 +19,8 @@ Agreed for the HeatShield repository. Where a test enforces a rule, it says so.
 - Paths are plural nouns in lowercase with hyphens: `/centres`, `/support-requests/<id>`.
 - View functions are verb first: `list_centres`, `create_booking`.
 - Custom headers start with `HeatShield-` (`HeatShield-Actor`), not `X-`.
+- Every route is documented in the OpenAPI description: a `flask_smorest.Blueprint`, a schema class named
+  `<Thing>Schema`, and `alt_response` for each error status.
 - Tables are plural `snake_case` (`centres`); check constraints are `ck_<table>_<rule>`.
 
 ## UI (Django)

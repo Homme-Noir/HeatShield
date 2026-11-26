@@ -5,13 +5,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import click
-from flask import Flask, Response, jsonify
-from flask.typing import ResponseReturnValue
+from flask import Flask, Response, request
 
 from heatshield_api.features import bookings, centres, support_requests
 from heatshield_api.settings import Settings
 from heatshield_api.shared.db import db, migrate
 from heatshield_api.shared.errors import register_error_handlers
+from heatshield_api.shared.openapi import DOCS_CSP, DOCS_PATH, init_openapi
 
 MIGRATIONS = Path(__file__).resolve().parent.parent / "migrations"
 
@@ -29,17 +29,14 @@ def create_app(settings: Settings | None = None) -> Flask:
         Path(settings.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
     db.init_app(app)
     migrate.init_app(app, db, directory=str(MIGRATIONS), render_as_batch=True)
-    register_error_handlers(app)
-
-    @app.get("/health")
-    def health() -> ResponseReturnValue:
-        return jsonify({"status": "ok"})
+    api = init_openapi(app, docs_visible=settings.docs_visible)
+    register_error_handlers(app)  # after the API setup, so our JSON error shape wins
 
     @app.after_request
     def security_headers(response: Response) -> Response:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["Cache-Control"] = "no-store"
-        response.headers["Content-Security-Policy"] = "default-src 'none'"
+        response.headers["Content-Security-Policy"] = DOCS_CSP if request.path == DOCS_PATH else "default-src 'none'"
         return response
 
     @app.cli.command("seed-centres")
@@ -47,7 +44,7 @@ def create_app(settings: Settings | None = None) -> Flask:
         """Load the fictional cooling centres (safe to repeat)."""
         click.echo(f"Added {centres.seed_centres()} centres.")
 
-    app.register_blueprint(centres.create_blueprint())
-    app.register_blueprint(support_requests.create_blueprint())  # pylint: disable=no-member
-    app.register_blueprint(bookings.create_blueprint())
+    api.register_blueprint(centres.create_blueprint())
+    api.register_blueprint(support_requests.create_blueprint())
+    api.register_blueprint(bookings.create_blueprint())
     return app

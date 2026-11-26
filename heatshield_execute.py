@@ -140,7 +140,7 @@ def format_code() -> None:
     run("-m", "ruff", "format", ".")
 
 
-@task("typecheck", "Optional: type-check the API with mypy (not run in CI)")
+@task("typecheck", "Type-check the API with mypy")
 def typecheck() -> None:
     run("-m", "mypy")
 
@@ -150,9 +150,10 @@ def audit() -> None:
     run("-m", "pip_audit", "-r", "requirements.txt")
 
 
-@task("check", "Everything CI runs: lint, coverage and audit")
+@task("check", "Everything CI runs: lint, typecheck, coverage and audit")
 def check() -> None:
     lint()
+    typecheck()
     coverage()
     audit()
 
