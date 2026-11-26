@@ -1,5 +1,7 @@
 """The API description must match the API: every documented path exists and every route is documented."""
 
+import re
+
 import pytest
 
 from heatshield_api import Settings, create_app
@@ -14,8 +16,18 @@ def flask_path(rule: str) -> str:
     return rule.replace("{", "<").replace("}", ">")  # /x/{id} in OpenAPI is /x/<id> in Flask (converters ignored)
 
 
+def without_converters(rule: str) -> str:
+    """Drop Flask converters so routes compare with OpenAPI paths: /x/<int:id> becomes /x/<id>."""
+    return re.sub(r"<(?:[^:<>]+:)?([^<>]+)>", r"<\1>", rule)
+
+
 def implemented_paths(app):
-    return {r.rule for r in app.url_map.iter_rules()} - NOT_API
+    return {without_converters(r.rule) for r in app.url_map.iter_rules() if r.rule not in NOT_API}
+
+
+def test_without_converters():
+    assert without_converters("/support-requests/<int:request_id>") == "/support-requests/<request_id>"
+    assert without_converters("/centres") == "/centres"
 
 
 def test_spec_is_served_in_development(client):
