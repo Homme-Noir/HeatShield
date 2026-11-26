@@ -1,7 +1,7 @@
 """us06b add audit entries
 
 Revision ID: b0e716fd29de
-Revises: fe0e42b4bf0f
+Revises: dd2e5c51377a
 Create Date: 2026-11-26 02:10:06.685801
 
 """
@@ -11,7 +11,7 @@ import sqlalchemy as sa
 
 # revision identifiers, used by Alembic.
 revision = 'b0e716fd29de'
-down_revision = 'fe0e42b4bf0f'
+down_revision = 'dd2e5c51377a'
 branch_labels = None
 depends_on = None
 
