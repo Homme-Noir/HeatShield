@@ -245,3 +245,130 @@ def test_us04a_t21_invalid_json_object(client, staff):
 
     assert response.status_code == 400
     assert response.get_json()["error"] == "A JSON object is required"
+
+
+def test_us05a_filters_support_requests_by_area(client, staff, valid_request):
+    north = client.post("/support-requests", json={**valid_request, "area": "North"}, headers=staff)
+    south = client.post("/support-requests", json={**valid_request, "area": "South"}, headers=staff)
+    assert north.status_code == 201
+    assert south.status_code == 201
+
+    response = client.get("/support-requests?area=North", headers=staff)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [north.get_json()["id"]]
+
+
+def test_us05a_filters_support_requests_by_status(client, staff, valid_request):
+    pending = client.post("/support-requests", json=valid_request, headers=staff)
+    second = client.post("/support-requests", json=valid_request, headers=staff)
+    assert pending.status_code == 201
+    assert second.status_code == 201
+
+    second_id = second.get_json()["id"]
+    updated = client.patch(
+        f"/support-requests/{second_id}",
+        json={"status": "completed"},
+        headers=staff,
+    )
+    assert updated.status_code == 200
+
+    response = client.get("/support-requests?status=pending", headers=staff)
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.get_json()] == [pending.get_json()["id"]]
+
+
+def test_us05a_combines_area_and_status_filters(client, staff, valid_request):
+    north_pending = client.post("/support-requests", json={**valid_request, "area": "North"}, headers=staff)
+    north_to_complete = client.post("/support-requests", json={**valid_request, "area": "North"}, headers=staff)
+    south_pending = client.post("/support-requests", json={**valid_request, "area": "South"}, headers=staff)
+    assert north_pending.status_code == 201
+    assert north_to_complete.status_code == 201
+    assert south_pending.status_code == 201
+
+    completed_id = north_to_complete.get_json()["id"]
+    updated = client.patch(
+        f"/support-requests/{completed_id}",
+        json={"status": "completed"},
+        headers=staff,
+    )
+    assert updated.status_code == 200
+
+    response = client.get("/support-requests?area=North&status=pending", headers=staff)
+
+    assert response.status_code == 200
+    returned_ids = [item["id"] for item in response.get_json()]
+    assert returned_ids == [north_pending.get_json()["id"]]
+
+
+def test_us05a_returns_empty_list_when_area_has_no_matches(client, staff, valid_request):
+    created = client.post("/support-requests", json={**valid_request, "area": "North"}, headers=staff)
+    assert created.status_code == 201
+
+    response = client.get("/support-requests?area=South", headers=staff)
+
+    assert response.status_code == 200
+    assert response.get_json() == []
+
+
+def test_us05a_rejects_unsupported_status_filter(client, staff):
+    response = client.get("/support-requests?status=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid status"
+
+
+def test_us05a_saves_category_and_priority(client, staff, valid_request):
+    request_data = {
+        **valid_request,
+        "category": "welfare_check",
+        "priority": "high",
+    }
+    created = client.post("/support-requests", json=request_data, headers=staff)
+    assert created.status_code == 201
+
+    request_id = created.get_json()["id"]
+    response = client.get(f"/support-requests/{request_id}", headers=staff)
+    assert response.status_code == 200
+
+    saved_request = response.get_json()
+    assert saved_request["category"] == "welfare_check"
+    assert saved_request["priority"] == "high"
+
+
+def test_us05a_filters_by_category_and_priority(client, staff, valid_request):
+    welfare = client.post(
+        "/support-requests",
+        json={**valid_request, "category": "welfare_check", "priority": "low"},
+        headers=staff,
+    )
+    cooling = client.post(
+        "/support-requests",
+        json={**valid_request, "category": "cooling_support", "priority": "high"},
+        headers=staff,
+    )
+    assert welfare.status_code == 201
+    assert cooling.status_code == 201
+
+    by_category = client.get("/support-requests?category=welfare_check", headers=staff)
+    by_priority = client.get("/support-requests?priority=high", headers=staff)
+
+    assert by_category.status_code == 200
+    assert by_priority.status_code == 200
+    assert [item["id"] for item in by_category.get_json()] == [welfare.get_json()["id"]]
+    assert [item["id"] for item in by_priority.get_json()] == [cooling.get_json()["id"]]
+
+
+def test_us05a_rejects_invalid_category(client, staff):
+    response = client.get("/support-requests?category=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid category"
+
+
+def test_us05a_rejects_invalid_priority(client, staff):
+    response = client.get("/support-requests?priority=banana", headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json()["error"] == "Invalid priority"

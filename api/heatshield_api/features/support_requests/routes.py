@@ -29,17 +29,28 @@ def create_blueprint() -> Blueprint:
         if not isinstance(data, dict):
             raise ValidationError("A JSON object is required")
 
-        allowed_fields = {"requester_name", "area", "description"}
+        allowed_fields = {"requester_name", "area", "description", "category", "priority"}
 
         for field in data:
             if field not in allowed_fields:
                 raise ValidationError(f"Unknown field: {field}")
+
+        category = data.get("category", "other")
+        priority = data.get("priority", "medium")
+
+        if category not in ("welfare_check", "cooling_support", "other"):
+            raise ValidationError("Invalid category")
+
+        if priority not in ("low", "medium", "high"):
+            raise ValidationError("Invalid priority")
 
         support_request = SupportRequest(
             requester_name=require_text(data.get("requester_name"), "requester_name", 120),
             area=require_text(data.get("area"), "area", 80),
             description=require_text(data.get("description"), "description", 500, multiline=True),
             status="pending",
+            category=category,
+            priority=priority,
         )
 
         db.session.add(support_request)
@@ -50,8 +61,31 @@ def create_blueprint() -> Blueprint:
     @bp.get("/support-requests")
     @require_actor(staff=True)
     def list_support_requests() -> ResponseReturnValue:
-        records = db.session.scalars(db.select(SupportRequest).order_by(SupportRequest.id)).all()
+        area = request.args.get("area", "").strip()
+        status = request.args.get("status", "").strip()
+        category = request.args.get("category", "").strip()
+        priority = request.args.get("priority", "").strip()
+        query = db.select(SupportRequest).order_by(SupportRequest.id)
 
+        if area:
+            query = query.where(SupportRequest.area == area)
+
+        if status:
+            if status not in {"pending", "in_progress", "completed"}:
+                raise ValidationError("Invalid status")
+            query = query.where(SupportRequest.status == status)
+
+        if category:
+            if category not in ("welfare_check", "cooling_support", "other"):
+                raise ValidationError("Invalid category")
+            query = query.where(SupportRequest.category == category)
+
+        if priority:
+            if priority not in ("low", "medium", "high"):
+                raise ValidationError("Invalid priority")
+            query = query.where(SupportRequest.priority == priority)
+
+        records = db.session.scalars(query).all()
         return jsonify([record.to_dict() for record in records])
 
     @bp.get("/support-requests/<int:request_id>")
