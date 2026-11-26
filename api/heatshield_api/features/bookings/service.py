@@ -11,7 +11,7 @@ Known limitation: the capacity check and the save are separate steps. Two reques
 place arriving at the same moment could both pass the check. Preventing that needs a database
 lock or constraint and is planned as separate work.
 
-Implements user story US04b.
+Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
 """
 
 from __future__ import annotations
@@ -134,6 +134,35 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     db.session.add(booking)
     db.session.commit()
     return booking
+
+
+def book_approved_allocation(*, centre_id: int, support_request_id: int, approved_by: str) -> Booking:
+    """Reserve the place for an allocation that staff have just approved (US08d).
+
+    An AI suggestion can name a centre long before staff approve it, and the centre may have
+    filled or closed since. This re-checks the centre at the moment of approval by going through
+    :func:`create_booking`, so approval follows exactly the same rules as ``POST /bookings``: it
+    raises the same ``ConflictError`` ("Centre is full" or "Centre is closed"), which the shared
+    error handler turns into the same 409 JSON response, and nothing is saved when it is refused.
+
+    US08c's approve action must call this function rather than writing :class:`Booking` rows
+    itself, and must apply its own changes (confirming the suggestion, the audit entry) only after
+    this returns, so a refused approval leaves the suggestion pending.
+
+    Args:
+        centre_id: The centre named in the approved allocation.
+        support_request_id: The request being allocated.
+        approved_by: Username of the staff member approving it, stored as the booking's creator.
+
+    Returns:
+        The saved, active booking.
+
+    Raises:
+        ValidationError: An id is not a positive whole number.
+        NotFoundError: The centre or the support request does not exist.
+        ConflictError: The centre is closed or full now, whatever it was when suggested.
+    """
+    return create_booking({"centre_id": centre_id, "support_request_id": support_request_id}, created_by=approved_by)
 
 
 def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
