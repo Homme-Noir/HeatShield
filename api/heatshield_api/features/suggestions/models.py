@@ -1,4 +1,4 @@
-"""Database model for AI triage suggestions (US08a, US08b).
+"""Database model for AI triage suggestions (US08a, US08b) and the staff decision on them (US08c).
 
 A suggestion is kept apart from the support request it is about: saving one never changes the
 request's confirmed category, priority or status, and never books a place. Only a staff decision
@@ -52,6 +52,9 @@ class Suggestion(db.Model):  # type: ignore[name-defined,misc]
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
     created_by: Mapped[str] = mapped_column(String(150))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    # Set by the staff decision (US08c). Empty while pending.
+    decided_by: Mapped[str | None] = mapped_column(String(150))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     def to_dict(self) -> dict[str, Any]:
         """Return the suggestion as JSON-ready data, clearly labelled as AI-generated and non-authoritative."""
@@ -71,4 +74,14 @@ class Suggestion(db.Model):  # type: ignore[name-defined,misc]
             "ai_generated": True,
             "status": self.status,
             "created_by": self.created_by,
+            "decided_by": self.decided_by,
+            "decided_at": self._decided_at_iso(),
         }
+
+    def _decided_at_iso(self) -> str | None:
+        if self.decided_at is None:
+            return None
+        decided_at = self.decided_at
+        if decided_at.tzinfo is None:  # SQLite returns naive datetimes; they were stored as UTC.
+            decided_at = decided_at.replace(tzinfo=timezone.utc)
+        return decided_at.isoformat()
