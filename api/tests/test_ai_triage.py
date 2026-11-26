@@ -163,7 +163,7 @@ def test_recorded_adapter_returns_none_when_nothing_was_recorded(tmp_path):
 
 @pytest.mark.parametrize(
     "output",
-    [{"category": "medical"}, {"priority": "urgent"}, {"summary": ""}],
+    [{"category": "medical"}, {"priority": "urgent"}, {"summary": ""}, {"missing_fields": ["age"]}],
 )
 def test_recorded_adapter_rejects_recordings_with_invalid_values(tmp_path, output):
     good = {
@@ -215,3 +215,18 @@ def test_app_uses_recordings_when_configured_and_falls_back_to_mock(tmp_path, st
     assert recorded["provenance"] == "recorded_ai_output"
     assert recorded["source_label"] == "Recorded AI output"
     assert mocked["provenance"] == "authored_fixture"
+
+
+def test_long_descriptions_are_shortened_in_the_summary():
+    request = {"area": "North", "description": "It is hot " + "and very humid " * 20}
+
+    summary = MockTriageAdapter().triage(request, centres=[]).summary
+
+    assert summary.startswith("North: It is hot and very humid")
+    assert summary.endswith("...")
+    assert len(summary) <= len("North: ") + 140
+
+
+def test_list_filter_needs_a_positive_whole_number_request_id(client, staff):
+    for bad in ("abc", "0", "-1"):
+        assert client.get(f"/suggestions?support_request_id={bad}", headers=staff).status_code == 400
