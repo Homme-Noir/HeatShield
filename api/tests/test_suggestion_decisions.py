@@ -266,3 +266,13 @@ def test_refused_approval_leaves_nothing_half_done_for_code_in_the_same_session(
         assert db.session.get(Suggestion, suggestion["id"]).status == "pending"
         assert db.session.get(SupportRequest, suggestion["support_request_id"]).category == "other"
         assert not db.session.dirty and not db.session.new
+
+
+@pytest.mark.parametrize("action", ["approve", "reject"])
+def test_a_body_that_is_not_a_json_object_is_400(client, staff, action):
+    suggestion = make_suggestion(client, staff)
+
+    response = client.post(f"/suggestions/{suggestion['id']}/{action}", json=[1, 2], headers=staff)
+
+    assert response.status_code == 400
+    assert client.get(f"/suggestions/{suggestion['id']}", headers=staff).get_json()["status"] == "pending"
