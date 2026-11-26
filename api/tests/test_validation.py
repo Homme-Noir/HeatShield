@@ -60,3 +60,13 @@ def test_reject_unknown_fields():
     reject_unknown_fields({}, {"a"})
     with pytest.raises(ValidationError, match=r"^Unknown field: z$"):
         reject_unknown_fields({"a": 1, "z": 2}, {"a"})
+
+
+def test_positive_int_accepts_largest_id_the_database_can_store():
+    assert positive_int(2**63 - 1, "centre_id") == 2**63 - 1
+
+
+@pytest.mark.parametrize("value", [2**63, 10**30])
+def test_positive_int_rejects_ids_too_large_for_the_database(value):
+    with pytest.raises(ValidationError, match=r"^centre_id must be a positive whole number$"):
+        positive_int(value, "centre_id")
