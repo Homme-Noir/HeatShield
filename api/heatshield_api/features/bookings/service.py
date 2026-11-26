@@ -26,7 +26,7 @@ from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import ConflictError, NotFoundError, ValidationError
-from heatshield_api.shared.validation import positive_int, reject_unknown_fields
+from heatshield_api.shared.validation import MAX_ID, positive_int, reject_unknown_fields
 
 #: Fields a client may send when creating a booking. Status is always set by the server.
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
@@ -87,9 +87,14 @@ def _check_centre_can_take(centre: Centre, *, excluding: int | None = None) -> N
 def get_booking(booking_id: int) -> Booking:
     """Load a booking by id.
 
+    An id outside the range the database can store cannot exist, so it is reported as not
+    found rather than passed to the database, where it would raise OverflowError.
+
     Raises:
         NotFoundError: No booking has this id.
     """
+    if not 1 <= booking_id <= MAX_ID:
+        raise NotFoundError("Booking not found")
     booking = db.session.get(Booking, booking_id)
     if booking is None:
         raise NotFoundError("Booking not found")

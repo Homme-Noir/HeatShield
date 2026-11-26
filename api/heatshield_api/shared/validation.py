@@ -10,6 +10,9 @@ from heatshield_api.shared.errors import ValidationError
 
 SINGLE_LINE_BAD: Final = re.compile(r"[\x00-\x1f\x7f]")
 MULTI_LINE_BAD: Final = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+#: The largest id SQLite can store (a signed 64-bit integer). A larger number would make the
+#: database driver raise OverflowError, which surfaces as a 500 instead of a client error.
+MAX_ID: Final = 2**63 - 1
 
 
 def _clean(value: object, limit: int, multiline: bool) -> str | None:
@@ -57,7 +60,8 @@ def positive_int(value: object, field: str) -> int:
 
     Text such as ``"2"`` and decimals are refused rather than converted, so clients must send
     real numbers. ``True`` and ``False`` are refused too: Python treats ``bool`` as a subclass of
-    ``int``, so without the explicit check ``true`` would be accepted as the id 1.
+    ``int``, so without the explicit check ``true`` would be accepted as the id 1. Numbers above
+    :data:`MAX_ID` are refused because the database cannot store them.
 
     Args:
         value: The untrusted value from a JSON body.
@@ -67,9 +71,9 @@ def positive_int(value: object, field: str) -> int:
         The value, unchanged.
 
     Raises:
-        ValidationError: The value is not a whole number of 1 or more.
+        ValidationError: The value is not a whole number from 1 to :data:`MAX_ID`.
     """
-    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= MAX_ID:
         raise ValidationError(f"{field} must be a positive whole number")
     return value
 
