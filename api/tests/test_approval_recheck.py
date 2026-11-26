@@ -5,8 +5,8 @@ By then the centre may have filled or closed. :func:`book_approved_allocation` i
 US08c's approval must call to reserve the place; these tests prove it checks the centre again at
 approval time and refuses exactly as ``POST /bookings`` does (US04b).
 
-The "suggestion" here is simply the centre and request chosen earlier: the suggestions slice does not
-exist yet. The end-to-end tests through the approve endpoint are in the skipped section at the bottom.
+The service-level tests treat the "suggestion" as the centre and request chosen earlier. The tests at the
+bottom go end to end through US08c's approve endpoint (written once US08c existed).
 """
 
 import pytest
@@ -132,16 +132,54 @@ def test_approval_cannot_reserve_more_than_the_last_place(app, client, staff, ol
         approve(app, old_mill, new_support_request(client, staff))
 
 
-# End to end through US08c's approve endpoint (Stephen's half, once US08c exists)
+# End to end through US08c's approve endpoint
 
 
-@pytest.mark.skip(reason="US08d: Stephen's half. Needs US08c's approve endpoint; see the docstring.")
-def test_approve_endpoint_refuses_full_or_closed_centre_with_409():
-    """Suggested shape:
+def suggest_for_old_mill(client, staff):
+    """A cooling request in the East: triage suggests Old Mill Youth Club (East, 2 places) while it has space."""
+    body = {"requester_name": "Test Resident", "area": "East", "description": "Flat is very hot, needs cooling"}
+    request_id = client.post("/support-requests", json=body, headers=staff).get_json()["id"]
+    return client.post("/suggestions", json={"support_request_id": request_id}, headers=staff).get_json()
 
-    1. Create a request and a pending suggestion that allocates it to Old Mill (US08a/US08c).
-    2. Fill Old Mill with two ordinary bookings, or close it with ``set_centre_open``.
-    3. POST the approval (US08c's route) -> 409, {"error": "Centre is full"} or "Centre is closed".
-    4. Check no booking was saved, the suggestion is still pending and the audit trail is unchanged.
-    5. Repeat with space left -> approval succeeds and exactly one booking is saved.
-    """
+
+def suggestion_audit(client, staff, suggestion_id):
+    return client.get(f"/audit?item_type=suggestion&item_id={suggestion_id}", headers=staff).get_json()
+
+
+@pytest.mark.parametrize(("change", "error"), [("fill", "Centre is full"), ("close", "Centre is closed")])
+def test_approve_endpoint_refuses_a_centre_that_filled_or_closed_since_the_suggestion(
+    app, client, staff, old_mill, change, error
+):
+    suggestion = suggest_for_old_mill(client, staff)
+    assert suggestion["centre_id"] == old_mill
+    if change == "fill":
+        fill(client, staff, old_mill, 2)
+    else:
+        set_centre_open(app, old_mill, False)
+    bookings_before = booking_count(app)
+    audit_before = suggestion_audit(client, staff, suggestion["id"])
+
+    response = client.post(f"/suggestions/{suggestion['id']}/approve", headers=staff)
+    direct = book(client, staff, old_mill, new_support_request(client, staff))
+
+    # Criteria 1 and 2: the same JSON error and status code as POST /bookings (US04b), nothing saved.
+    assert (response.status_code, response.get_json()) == (409, {"error": error})
+    assert (direct.status_code, direct.get_json()) == (409, {"error": error})
+    assert booking_count(app) == bookings_before
+    assert client.get(f"/suggestions/{suggestion['id']}", headers=staff).get_json()["status"] == "pending"
+    assert suggestion_audit(client, staff, suggestion["id"]) == audit_before
+
+
+def test_approve_endpoint_with_space_reserves_exactly_one_place(app, client, staff, old_mill):
+    suggestion = suggest_for_old_mill(client, staff)
+    fill(client, staff, old_mill, 1)
+    bookings_before = booking_count(app)
+
+    response = client.post(f"/suggestions/{suggestion['id']}/approve", headers=staff)
+
+    # Criterion 3: one place reserved and the booking saved.
+    assert response.status_code == 200
+    assert response.get_json()["booking"]["centre_id"] == old_mill
+    assert booking_count(app) == bookings_before + 1
+    with app.app_context():
+        assert active_bookings_at(old_mill) == 2
