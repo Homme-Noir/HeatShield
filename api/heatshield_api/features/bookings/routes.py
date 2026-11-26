@@ -45,6 +45,7 @@ def create_blueprint() -> Blueprint:
     @require_actor(staff=True)
     def update_booking(booking_id: int) -> ResponseReturnValue:
         """Change a booking's centre and/or status. Responds 200 with the updated booking."""
-        return jsonify(service.update_booking(booking_id, json_object()).to_dict())
+        booking = service.update_booking(booking_id, json_object(), changed_by=current_actor().username)
+        return jsonify(booking.to_dict())
 
     return bp
