@@ -98,6 +98,16 @@ def test_changing_a_request_status_is_audited(client, staff):
     assert entry["new_value"] == {"status": "completed"}
 
 
+def test_status_entry_records_the_real_old_value(client, staff):
+    request_id = new_support_request(client, staff, "in_progress")
+    client.patch(f"/support-requests/{request_id}", json={"status": "completed"}, headers=staff)
+
+    entry = trail(client, staff, "support_request", request_id)[-1]
+
+    assert entry["old_value"] == {"status": "in_progress"}
+    assert entry["new_value"] == {"status": "completed"}
+
+
 def test_editing_other_request_fields_adds_no_status_entry(client, staff):
     request_id = new_support_request(client, staff)
     client.patch(f"/support-requests/{request_id}", json={"description": "Now needs water too"}, headers=staff)
