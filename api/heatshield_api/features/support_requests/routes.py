@@ -8,10 +8,13 @@ User Story: US04a
 from __future__ import annotations
 
 from flask import Blueprint, jsonify, request
+from flask.typing import ResponseReturnValue
 
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.shared.db import db
+from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.security import require_actor
+from heatshield_api.shared.validation import require_text
 
 
 def create_blueprint() -> Blueprint:
@@ -20,36 +23,31 @@ def create_blueprint() -> Blueprint:
 
     @bp.post("/support-requests")
     @require_actor(staff=True)
-    def create_support_request():
+    def create_support_request() -> ResponseReturnValue:
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
-            return jsonify({"error": "A JSON object is required"}), 400
+            raise ValidationError("A JSON object is required")
 
-        required_fields = ("requester_name", "area", "description")
+        allowed_fields = {"requester_name", "area", "description", "category", "priority"}
 
-        for field in required_fields:
-            value = data.get(field)
-            if not isinstance(value, str) or not value.strip():
-                return jsonify({"error": f"{field} is required"}), 400
+        for field in data:
+            if field not in allowed_fields:
+                raise ValidationError(f"Unknown field: {field}")
 
-        limits = {"requester_name": 120, "area": 80, "description": 500}
-
-        for field, limit in limits.items():
-            if len(data[field].strip()) > limit:
-                return jsonify({"error": f"{field} exceeds {limit} characters"}), 400
         category = data.get("category", "other")
         priority = data.get("priority", "medium")
 
         if category not in ("welfare_check", "cooling_support", "other"):
-            return jsonify({"error": "Invalid category"}), 400
+            raise ValidationError("Invalid category")
 
         if priority not in ("low", "medium", "high"):
-            return jsonify({"error": "Invalid priority"}), 400
+            raise ValidationError("Invalid priority")
+
         support_request = SupportRequest(
-            requester_name=data["requester_name"].strip(),
-            area=data["area"].strip(),
-            description=data["description"].strip(),
+            requester_name=require_text(data.get("requester_name"), "requester_name", 120),
+            area=require_text(data.get("area"), "area", 80),
+            description=require_text(data.get("description"), "description", 500, multiline=True),
             status="pending",
             category=category,
             priority=priority,
@@ -61,10 +59,12 @@ def create_blueprint() -> Blueprint:
         return jsonify(support_request.to_dict()), 201
 
     @bp.get("/support-requests")
-    @require_actor()
-    def list_support_requests():
+    @require_actor(staff=True)
+    def list_support_requests() -> ResponseReturnValue:
         area = request.args.get("area", "").strip()
         status = request.args.get("status", "").strip()
+        category = request.args.get("category", "").strip()
+        priority = request.args.get("priority", "").strip()
         query = db.select(SupportRequest).order_by(SupportRequest.id)
 
         if area:
@@ -72,45 +72,44 @@ def create_blueprint() -> Blueprint:
 
         if status:
             if status not in {"pending", "in_progress", "completed"}:
-                return jsonify({"error": "Invalid status"}), 400
+                raise ValidationError("Invalid status")
             query = query.where(SupportRequest.status == status)
-        category = request.args.get("category", "").strip()
-        priority = request.args.get("priority", "").strip()
 
         if category:
             if category not in ("welfare_check", "cooling_support", "other"):
-                return jsonify({"error": "Invalid category"}), 400
+                raise ValidationError("Invalid category")
             query = query.where(SupportRequest.category == category)
 
         if priority:
             if priority not in ("low", "medium", "high"):
-                return jsonify({"error": "Invalid priority"}), 400
+                raise ValidationError("Invalid priority")
             query = query.where(SupportRequest.priority == priority)
+
         records = db.session.scalars(query).all()
         return jsonify([record.to_dict() for record in records])
 
     @bp.get("/support-requests/<int:request_id>")
-    @require_actor()
-    def get_support_request(request_id: int):
+    @require_actor(staff=True)
+    def get_support_request(request_id: int) -> ResponseReturnValue:
         record = db.session.get(SupportRequest, request_id)
 
         if record is None:
-            return jsonify({"error": "Support request not found"}), 404
+            raise NotFoundError("Support request not found")
 
         return jsonify(record.to_dict())
 
     @bp.patch("/support-requests/<int:request_id>")
     @require_actor(staff=True)
-    def update_support_request(request_id: int):
+    def update_support_request(request_id: int) -> ResponseReturnValue:
         record = db.session.get(SupportRequest, request_id)
 
         if record is None:
-            return jsonify({"error": "Support request not found"}), 404
+            raise NotFoundError("Support request not found")
 
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict) or not data:
-            return jsonify({"error": "A non-empty JSON object is required"}), 400
+            raise ValidationError("A non-empty JSON object is required")
 
         allowed_fields = {
             "requester_name": 120,
@@ -119,23 +118,30 @@ def create_blueprint() -> Blueprint:
             "status": 20,
         }
 
+        validated_data = {}
+
         for field, value in data.items():
             if field not in allowed_fields:
-                return jsonify({"error": f"Unknown field: {field}"}), 400
+                raise ValidationError(f"Unknown field: {field}")
 
-            if not isinstance(value, str) or not value.strip():
-                return jsonify({"error": f"Invalid value for {field}"}), 400
+            cleaned_value = require_text(
+                value,
+                field,
+                allowed_fields[field],
+                multiline=field == "description",
+            )
 
-            value = value.strip()
+            if field == "status" and cleaned_value not in {
+                "pending",
+                "in_progress",
+                "completed",
+            }:
+                raise ValidationError("Invalid status")
 
-            if len(value) > allowed_fields[field]:
-                return jsonify({"error": f"{field} is too long"}), 400
+            validated_data[field] = cleaned_value
 
-            if field == "status" and value not in {"pending", "in_progress", "completed"}:
-                return jsonify({"error": "Invalid status"}), 400
-
-        for field, value in data.items():
-            setattr(record, field, value.strip())
+        for field, value in validated_data.items():
+            setattr(record, field, value)
 
         db.session.commit()
 

@@ -5,8 +5,8 @@ STUDENT ID: 2528167"""
 import sqlalchemy as sa
 from alembic import op
 
-revision = "us05a_category_priority"
-down_revision = "63de91815454"
+revision = "dd2e5c51377a"
+down_revision = "7a14b0f80edd"
 branch_labels = None
 depends_on = None
 
