@@ -202,3 +202,22 @@ def test_trail_needs_a_valid_item_type_and_id(client, staff, query):
 def test_trail_is_staff_only(client, non_staff):
     assert client.get("/audit?item_type=booking&item_id=1", headers=non_staff).status_code == 403
     assert client.get("/audit?item_type=booking&item_id=1").status_code == 401
+
+
+def test_moving_and_changing_status_at_once_is_audited_as_updated(client, staff, riverside, old_mill):
+    booking = book(client, staff, riverside, new_support_request(client, staff)).get_json()
+    client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"}, headers=staff)
+
+    client.patch(f"/bookings/{booking['id']}", json={"centre_id": old_mill, "status": "active"}, headers=staff)
+
+    entry = trail(client, staff, "booking", booking["id"])[-1]
+    assert entry["action"] == "updated"
+    assert entry["old_value"] == {"centre_id": riverside, "status": "cancelled"}
+    assert entry["new_value"] == {"centre_id": old_mill, "status": "active"}
+
+
+def test_recording_an_unknown_item_type_is_a_programming_error(app):
+    from heatshield_api.features.audit import record
+
+    with app.app_context(), pytest.raises(ValueError, match="Unknown audit item type"):
+        record(actor="sam", item_type="centre", item_id=1, action="created")
