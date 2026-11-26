@@ -1,6 +1,6 @@
 """Who is calling. Django logs people in and calls the API on their behalf.
 
-Every call carries the shared service token (proves the caller is our Django UI) plus the
+Every call carries the shared service token (proves the caller is from the Django UI) plus the
 acting user's name and role. Without a valid token the actor headers are ignored.
   - no or wrong token, or no actor          -> 401
   - `@require_actor(staff=True)` and role is not staff -> 403
