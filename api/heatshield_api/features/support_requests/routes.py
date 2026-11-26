@@ -14,6 +14,9 @@ from flask_smorest import Blueprint
 
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.features.support_requests.schemas import (
+    CATEGORIES,
+    PRIORITIES,
+    STATUSES,
     SupportRequestCreateSchema,
     SupportRequestSchema,
     SupportRequestUpdateSchema,
@@ -46,17 +49,28 @@ def create_blueprint() -> Blueprint:
         if not isinstance(data, dict):
             raise ValidationError("A JSON object is required")
 
-        allowed_fields = {"requester_name", "area", "description"}
+        allowed_fields = {"requester_name", "area", "description", "category", "priority"}
 
         for field in data:
             if field not in allowed_fields:
                 raise ValidationError(f"Unknown field: {field}")
+
+        category = data.get("category", "other")
+        priority = data.get("priority", "medium")
+
+        if category not in CATEGORIES:
+            raise ValidationError("Invalid category")
+
+        if priority not in PRIORITIES:
+            raise ValidationError("Invalid priority")
 
         support_request = SupportRequest(
             requester_name=require_text(data.get("requester_name"), "requester_name", 120),
             area=require_text(data.get("area"), "area", 80),
             description=require_text(data.get("description"), "description", 500, multiline=True),
             status="pending",
+            category=category,
+            priority=priority,
         )
 
         db.session.add(support_request)
@@ -65,15 +79,48 @@ def create_blueprint() -> Blueprint:
         return support_request.to_dict()
 
     @bp.get("/support-requests")
-    @bp.doc(summary="List support requests", description="Oldest first.", security=AUTH_REQUIRED)
+    @bp.doc(
+        summary="List support requests",
+        description="Oldest first. Filters can be combined (US05a).",
+        security=AUTH_REQUIRED,
+        parameters=[
+            {"name": "area", "in": "query", "schema": {"type": "string"}},
+            {"name": "status", "in": "query", "schema": {"type": "string", "enum": list(STATUSES)}},
+            {"name": "category", "in": "query", "schema": {"type": "string", "enum": list(CATEGORIES)}},
+            {"name": "priority", "in": "query", "schema": {"type": "string", "enum": list(PRIORITIES)}},
+        ],
+    )
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Unsupported filter value")
     @bp.response(200, SupportRequestSchema(many=True))
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @require_actor(staff=True)
     def list_support_requests() -> list[dict[str, Any]]:
-        records = db.session.scalars(db.select(SupportRequest).order_by(SupportRequest.id)).all()
+        area = request.args.get("area", "").strip()
+        status = request.args.get("status", "").strip()
+        category = request.args.get("category", "").strip()
+        priority = request.args.get("priority", "").strip()
+        query = db.select(SupportRequest).order_by(SupportRequest.id)
 
-        return [record.to_dict() for record in records]
+        if area:
+            query = query.where(SupportRequest.area == area)
+
+        if status:
+            if status not in STATUSES:
+                raise ValidationError("Invalid status")
+            query = query.where(SupportRequest.status == status)
+
+        if category:
+            if category not in CATEGORIES:
+                raise ValidationError("Invalid category")
+            query = query.where(SupportRequest.category == category)
+
+        if priority:
+            if priority not in PRIORITIES:
+                raise ValidationError("Invalid priority")
+            query = query.where(SupportRequest.priority == priority)
+
+        return [record.to_dict() for record in db.session.scalars(query).all()]
 
     @bp.get("/support-requests/<int:request_id>")
     @bp.doc(summary="Get one support request", security=AUTH_REQUIRED)

@@ -35,7 +35,8 @@ class SupportRequest(db.Model):  # type: ignore[name-defined,misc]
     area: Mapped[str] = mapped_column(String(80))
 
     description: Mapped[str] = mapped_column(String(500))
-
+    category: Mapped[str] = mapped_column(String(40), default="other")
+    priority: Mapped[str] = mapped_column(String(20), default="medium")
     status: Mapped[str] = mapped_column(
         String(20),
         default="pending",
@@ -49,4 +50,6 @@ class SupportRequest(db.Model):  # type: ignore[name-defined,misc]
             "area": self.area,
             "description": self.description,
             "status": self.status,
+            "category": self.category,
+            "priority": self.priority,
         }
