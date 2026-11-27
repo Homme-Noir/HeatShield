@@ -22,6 +22,28 @@ class SupportRequestSchema(ma.Schema):
     status = ma.fields.String(required=True, metadata={"enum": list(STATUSES), "example": "pending"})
     category = ma.fields.String(required=True, metadata={"enum": list(CATEGORIES), "example": "other"})
     priority = ma.fields.String(required=True, metadata={"enum": list(PRIORITIES), "example": "medium"})
+    # US10e: set by the API from the description. Clients cannot send these.
+    emergency_flag = ma.fields.Boolean(
+        required=True,
+        metadata={"description": "True when the description contains a configured emergency term", "example": False},
+    )
+    emergency_terms = ma.fields.List(
+        ma.fields.String(), required=True, metadata={"description": "The emergency terms found", "example": []}
+    )
+
+
+class EscalationSchema(ma.Schema):
+    """The SIMULATED escalation steps for one request (US10e). Not medical advice."""
+
+    support_request_id = ma.fields.Integer(required=True, metadata={"example": 1})
+    emergency_flag = ma.fields.Boolean(required=True, metadata={"example": True})
+    emergency_terms = ma.fields.List(ma.fields.String(), required=True, metadata={"example": ["collapsed"]})
+    simulated = ma.fields.Boolean(required=True, metadata={"example": True})
+    protocol_steps = ma.fields.List(
+        ma.fields.String(),
+        required=True,
+        metadata={"description": "Configured steps when flagged, otherwise empty", "example": ["1. Stop triage"]},
+    )
 
 
 class SupportRequestCreateSchema(ma.Schema):
