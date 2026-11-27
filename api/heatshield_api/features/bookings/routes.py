@@ -77,6 +77,6 @@ def create_blueprint() -> Blueprint:
     @require_actor(staff=True)
     def update_booking(booking_id: int) -> dict[str, Any]:
         """Change a booking's centre and/or status. Responds 200 with the updated booking."""
-        return service.update_booking(booking_id, json_object()).to_dict()
+        return service.update_booking(booking_id, json_object(), changed_by=current_actor().username).to_dict()
 
     return bp

@@ -7,7 +7,7 @@ from pathlib import Path
 import click
 from flask import Flask, Response, request
 
-from heatshield_api.features import bookings, centres, support_requests
+from heatshield_api.features import audit, bookings, centres, suggestions, support_requests
 from heatshield_api.settings import Settings
 from heatshield_api.shared.db import db, migrate
 from heatshield_api.shared.errors import register_error_handlers
@@ -24,6 +24,7 @@ def create_app(settings: Settings | None = None) -> Flask:
         MAX_CONTENT_LENGTH=settings.max_body_bytes,
         SQLALCHEMY_DATABASE_URI=settings.database_url,
         HEATSHIELD_SERVICE_TOKEN=settings.service_token,
+        HEATSHIELD_TRIAGE_RECORDINGS=settings.triage_recordings,
     )
     if settings.database_url.startswith("sqlite:///"):
         Path(settings.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
@@ -47,4 +48,6 @@ def create_app(settings: Settings | None = None) -> Flask:
     api.register_blueprint(centres.create_blueprint())
     api.register_blueprint(support_requests.create_blueprint())
     api.register_blueprint(bookings.create_blueprint())
+    api.register_blueprint(audit.create_blueprint())
+    api.register_blueprint(suggestions.create_blueprint())
     return app
