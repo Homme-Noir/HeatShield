@@ -52,3 +52,29 @@ Agreed names are recorded in `docs/CONVENTIONS.md` and checked by tests where po
 names, a single migration head, slice import rules). Notable choices: the support requests slice is
 `support_requests` so it can never hide the `requests` library; custom HTTP headers start with
 `HeatShield-` rather than the discouraged `X-` prefix; roles are `staff` and `non_staff`.
+
+## ADR-009 Role names (corrects ADR-003)
+ADR-003 says the roles are `staff` and `user`. The code, the tests and ADR-008 use `staff` and `non_staff`,
+and the API rejects any other role with 401. `non_staff` is the name to use. ADR-003 is otherwise unchanged.
+
+## ADR-010 The API is described with OpenAPI (flask-smorest)
+The brief asks for documentation written as the API is built, shown in Swagger UI. flask-smorest builds the
+OpenAPI description from the same blueprints, schemas and decorators the routes use, so the description cannot
+list a route that does not exist, and a test fails if a route is missing from it. The description and `/docs`
+are served only in development unless `HEATSHIELD_API_DOCS=1`, because an unauthenticated list of every
+endpoint is not something production needs. Swagger UI loads from a CDN, so `/docs` alone has a looser
+Content-Security-Policy; every other route keeps `default-src 'none'`.
+Cost: one more dependency, and routes use flask-smorest's `Blueprint` plus a schema class.
+
+## ADR-011 HTTPS outside development
+Outside development the UI redirects HTTP to HTTPS and sends HSTS (one hour at first, to be raised once HTTPS is
+proven). Cookies were already secure outside development. The UI does not serve TLS itself: a proxy does, and
+`HEATSHIELD_UI_BEHIND_PROXY=1` tells Django to trust its `X-Forwarded-Proto` header. The Flask API is meant to
+sit on a private network or behind the same proxy; the UI-to-API call uses whatever URL `HEATSHIELD_UI_API_URL` gives.
+
+## ADR-012 CI type-checks and tests the oldest and newest supported Python (supersedes part of ADR-006)
+ADR-006 kept mypy out of CI so it would never block a teammate. In practice a model added without the
+`# type: ignore[name-defined,misc]` that `centres/models.py` uses passed CI and broke `typecheck` for everyone
+afterwards. `check` (and so CI) now runs mypy on the API. CI also runs on Python 3.10 and 3.12, because the
+README promises 3.10 or newer but CI only tried 3.12. The rest of ADR-006 stands.
+Cost: a type error now fails a pull request; CI takes two runs instead of one.

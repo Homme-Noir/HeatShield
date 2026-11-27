@@ -14,7 +14,7 @@ comes from commits and pull requests after it. See the AI-use register for detai
 
 ## Run it locally
 
-Needs Python 3.10 or newer.
+Needs Python 3.10 or newer (CI tests 3.10 and 3.12).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
@@ -55,7 +55,13 @@ Empty slice folders mark where the stories go: `features/support_requests` (US04
 | Method and path | Access         | What it does                                              |
 | --------------- | -------------- | --------------------------------------------------------- |
 | `GET /health`   | anyone         | liveness check, `{"status": "ok"}`                        |
+| `GET /openapi.json`, `GET /docs` | anyone (development, or `HEATSHIELD_API_DOCS=1`) | OpenAPI description and Swagger UI |
 | `GET /centres`  | signed-in user | list centres: `id`, `name`, `area`, `capacity`, `is_open` |
+
+The description is built from the code (flask-smorest), so it lists every documented route with its
+schemas, status codes and required headers. Open `http://127.0.0.1:5000/docs` while the API runs in
+development. Swagger UI loads its files from a CDN, so it needs internet access. In Swagger UI, press
+"Authorize" and fill in the three headers below to try a route.
 
 Errors are JSON: `{"error": "message"}` with status 400 (bad input), 401 (not signed in), 403 (not
 staff), 404, 409 (conflict), 413 (body over 64 KB) or 500. Every call except `/health` needs:
@@ -74,8 +80,8 @@ staff), 404, 409 (conflict), 413 (body over 64 KB) or 500. Every call except `/h
 | `python heatshield_execute.py coverage`           | tests plus coverage report (fails under 80%)                   |
 | `python heatshield_execute.py lint`               | ruff checks; `format` auto-fixes and formats                   |
 | `python heatshield_execute.py audit`              | known vulnerabilities in runtime dependencies                  |
-| `python heatshield_execute.py check`              | lint, coverage and audit: the same as CI on every pull request |
-| `python heatshield_execute.py typecheck`          | optional mypy run                                              |
+| `python heatshield_execute.py check`              | lint, typecheck, coverage and audit: the same as CI on every pull request |
+| `python heatshield_execute.py typecheck`          | mypy on the API (part of `check`)                              |
 | `python heatshield_execute.py migrate` / `seed`   | apply migrations / load seed data only                         |
 | `python heatshield_execute.py run-api` / `run-ui` | start one server only                                          |
 
@@ -87,8 +93,10 @@ Outside local development both apps refuse to start with missing or weak secrets
 | -------------------------- | ---------- | -------------------------------------------------------------------------------- |
 | `HEATSHIELD_SERVICE_TOKEN` | API and UI | same value in both; 16+ characters in production                                 |
 | `HEATSHIELD_ENV`           | API and UI | `development` for local work (dev defaults allowed); anything else is production |
+| `HEATSHIELD_API_DOCS`      | API        | `1` serves `/docs` and `/openapi.json` outside development (off by default)      |
 | `HEATSHIELD_DATABASE_URL`  | API        | default `sqlite:///api/instance/heatshield.sqlite3`                              |
 | `HEATSHIELD_UI_SECRET`     | UI         | 32+ characters unless `HEATSHIELD_ENV=development`                               |
+| `HEATSHIELD_UI_BEHIND_PROXY` | UI       | `1` when a proxy ends HTTPS and sets `X-Forwarded-Proto` (production only)        |
 | `HEATSHIELD_UI_API_URL`    | UI         | where the UI finds the API, default `http://127.0.0.1:5000`                      |
 | `HEATSHIELD_UI_DB`         | UI         | default `ui/ui.sqlite3`                                                          |
 | `HEATSHIELD_UI_HOSTS`      | UI         | comma list, default `localhost,127.0.0.1`                                        |
@@ -114,5 +122,9 @@ tests/                           tests for the task runner
 ## Known limits
 
 - The service token lets the UI act as any user (ADR-003). Keep it out of the repository.
-- No login throttling yet, and no HTTPS. Put the apps behind a proxy before any real use.
+- No login throttling yet.
+- Outside development the UI redirects to HTTPS and sends HSTS, but it does not serve TLS itself: put it
+  behind a proxy that does, and set `HEATSHIELD_UI_BEHIND_PROXY=1`. The UI calls the API over the URL in
+  `HEATSHIELD_UI_API_URL`; use an `https://` URL (or a private network) for it in production.
+- Not every route is documented yet: a test fails when one is missing from the OpenAPI description.
 - Seed data and accounts are fictional and for local use only.

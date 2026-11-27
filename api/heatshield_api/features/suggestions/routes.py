@@ -9,8 +9,9 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import Blueprint, current_app, jsonify, request
+from flask import current_app, jsonify, request
 from flask.typing import ResponseReturnValue
+from flask_smorest import Blueprint
 
 from heatshield_api.features.bookings import Booking
 from heatshield_api.features.suggestions import decisions, service
@@ -18,6 +19,7 @@ from heatshield_api.features.suggestions.models import Suggestion
 from heatshield_api.features.suggestions.triage import RecordedTriageAdapter, TriageAdapter
 from heatshield_api.shared.errors import ValidationError
 from heatshield_api.shared.http import json_object
+from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
 
 
@@ -42,9 +44,15 @@ def _adapters() -> list[TriageAdapter]:
 
 def create_blueprint() -> Blueprint:
     """Build the blueprint with ``POST /suggestions``, ``GET /suggestions`` and ``GET /suggestions/<id>``."""
-    bp = Blueprint("suggestions", __name__)
+    bp = Blueprint("suggestions", __name__, description="AI triage suggestions and staff decisions")
 
     @bp.post("/suggestions")
+    @bp.doc(summary="Triage a request and store a pending suggestion", security=AUTH_REQUIRED)
+    @bp.alt_response(201, description="The new pending suggestion")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="Support request not found")
     @require_actor(staff=True)
     def create_suggestion() -> ResponseReturnValue:
         """Triage a request and store a pending suggestion. Responds 201."""
@@ -52,6 +60,11 @@ def create_blueprint() -> Blueprint:
         return jsonify(suggestion.to_dict()), 201
 
     @bp.get("/suggestions")
+    @bp.doc(summary="List suggestions, optionally by status or support request", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="Matching suggestions")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid filter value")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @require_actor(staff=True)
     def list_suggestions() -> ResponseReturnValue:
         """List suggestions, optionally ``?status=pending`` and/or ``?support_request_id=<id>``."""
@@ -65,6 +78,11 @@ def create_blueprint() -> Blueprint:
         return jsonify([s.to_dict() for s in suggestions])
 
     @bp.get("/suggestions/<int:suggestion_id>")
+    @bp.doc(summary="Get one suggestion", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The suggestion")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="Suggestion not found")
     @require_actor(staff=True)
     def get_suggestion(suggestion_id: int) -> ResponseReturnValue:
         """Return one suggestion, or 404."""
@@ -73,6 +91,13 @@ def create_blueprint() -> Blueprint:
     # US08c: the staff decision. Each responds 200 with the decided suggestion and any booking made.
 
     @bp.post("/suggestions/<int:suggestion_id>/approve")
+    @bp.doc(summary="Approve a suggestion and book its centre", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The decided suggestion and the booking made")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Body is not a JSON object")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="Suggestion not found")
+    @bp.alt_response(409, schema=ApiErrorSchema, description="Already decided, or the centre is closed or full")
     @require_actor(staff=True)
     def approve_suggestion(suggestion_id: int) -> ResponseReturnValue:
         """Confirm the suggestion as made and book its centre (re-checked now). 409 if the centre is full or closed."""
@@ -82,6 +107,13 @@ def create_blueprint() -> Blueprint:
         return _decided(suggestion, booking)
 
     @bp.post("/suggestions/<int:suggestion_id>/edit")
+    @bp.doc(summary="Approve a suggestion with changes", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The decided suggestion and any booking made")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="Suggestion or centre not found")
+    @bp.alt_response(409, schema=ApiErrorSchema, description="Already decided, or the centre is closed or full")
     @require_actor(staff=True)
     def edit_suggestion(suggestion_id: int) -> ResponseReturnValue:
         """Confirm the suggestion with changed ``category``, ``priority`` and/or ``centre_id``."""
@@ -91,6 +123,13 @@ def create_blueprint() -> Blueprint:
         return _decided(suggestion, booking)
 
     @bp.post("/suggestions/<int:suggestion_id>/reject")
+    @bp.doc(summary="Reject a suggestion", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The rejected suggestion")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Body is not a JSON object")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="Suggestion not found")
+    @bp.alt_response(409, schema=ApiErrorSchema, description="Already decided")
     @require_actor(staff=True)
     def reject_suggestion(suggestion_id: int) -> ResponseReturnValue:
         """Reject the suggestion, with an optional ``reason``. The request is left unchanged."""

@@ -27,10 +27,16 @@ class Settings:
     max_body_bytes: int = MAX_BODY_BYTES
     #: Optional JSON file of recorded AI triage outputs (US08a). Empty means the mock adapter only.
     triage_recordings: str = ""
+    docs_enabled: bool = False
 
     @property
     def is_development(self) -> bool:
         return self.env == "development" or self.testing
+
+    @property
+    def docs_visible(self) -> bool:
+        """Serve /openapi.json and /docs. Off in production unless HEATSHIELD_API_DOCS=1."""
+        return self.docs_enabled or self.is_development
 
     @classmethod
     def from_env(cls, environ: Mapping[str, str] | None = None) -> Settings:
@@ -40,6 +46,7 @@ class Settings:
             service_token=env.get("HEATSHIELD_SERVICE_TOKEN", ""),
             env=env.get("HEATSHIELD_ENV", "production"),
             triage_recordings=env.get("HEATSHIELD_TRIAGE_RECORDINGS", ""),
+            docs_enabled=env.get("HEATSHIELD_API_DOCS", "") == "1",
         )
 
     def validated(self) -> Settings:

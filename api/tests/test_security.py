@@ -1,5 +1,5 @@
 import pytest
-from flask import jsonify
+from flask import jsonify, request
 
 from conftest import TOKEN, headers
 from heatshield_api.shared.security import current_actor, require_actor
@@ -62,8 +62,20 @@ def test_unknown_route_is_json_404(client):
     assert "error" in resp.get_json()
 
 
-def test_oversized_body_is_413(client, staff):
-    assert client.post("/centres", data="x" * (70 * 1024), headers=staff).status_code in (405, 413)
+def test_oversized_body_is_413(app):
+    """Uses a real POST route, so the 64 KB limit is what rejects the request (not a 405)."""
+
+    @app.post("/_test/echo")
+    @require_actor(staff=True)
+    def echo():
+        return jsonify(request.get_json())
+
+    client = app.test_client()
+    small = client.post("/_test/echo", json={"note": "ok"}, headers=headers())
+    assert small.status_code == 200
+    big = client.post("/_test/echo", json={"note": "x" * (70 * 1024)}, headers=headers())
+    assert big.status_code == 413
+    assert "error" in big.get_json()
 
 
 def test_unexpected_error_is_500_without_details(app):

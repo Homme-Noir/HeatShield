@@ -7,24 +7,44 @@ User Story: US04a
 
 from __future__ import annotations
 
-from flask import Blueprint, jsonify, request
-from flask.typing import ResponseReturnValue
+from typing import Any
+
+from flask import request
+from flask_smorest import Blueprint
 
 from heatshield_api.features import audit
 from heatshield_api.features.support_requests.models import SupportRequest
+from heatshield_api.features.support_requests.schemas import (
+    CATEGORIES,
+    PRIORITIES,
+    STATUSES,
+    SupportRequestCreateSchema,
+    SupportRequestSchema,
+    SupportRequestUpdateSchema,
+)
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import NotFoundError, ValidationError
+from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
 from heatshield_api.shared.validation import require_text
 
 
 def create_blueprint() -> Blueprint:
     """Create and register the support request API routes."""
-    bp = Blueprint("support_requests", __name__)
+    bp = Blueprint("support_requests", __name__, description="Heatwave support requests")
 
     @bp.post("/support-requests")
+    @bp.doc(
+        summary="Create a support request",
+        security=AUTH_REQUIRED,
+        requestBody={"required": True, "content": {"application/json": {"schema": SupportRequestCreateSchema}}},
+    )
+    @bp.response(201, SupportRequestSchema)
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @require_actor(staff=True)
-    def create_support_request() -> ResponseReturnValue:
+    def create_support_request() -> dict[str, Any]:
         data = request.get_json(silent=True)
 
         if not isinstance(data, dict):
@@ -39,10 +59,10 @@ def create_blueprint() -> Blueprint:
         category = data.get("category", "other")
         priority = data.get("priority", "medium")
 
-        if category not in ("welfare_check", "cooling_support", "other"):
+        if category not in CATEGORIES:
             raise ValidationError("Invalid category")
 
-        if priority not in ("low", "medium", "high"):
+        if priority not in PRIORITIES:
             raise ValidationError("Invalid priority")
 
         support_request = SupportRequest(
@@ -57,11 +77,26 @@ def create_blueprint() -> Blueprint:
         db.session.add(support_request)
         db.session.commit()
 
-        return jsonify(support_request.to_dict()), 201
+        return support_request.to_dict()
 
     @bp.get("/support-requests")
+    @bp.doc(
+        summary="List support requests",
+        description="Oldest first. Filters can be combined (US05a).",
+        security=AUTH_REQUIRED,
+        parameters=[
+            {"name": "area", "in": "query", "schema": {"type": "string"}},
+            {"name": "status", "in": "query", "schema": {"type": "string", "enum": list(STATUSES)}},
+            {"name": "category", "in": "query", "schema": {"type": "string", "enum": list(CATEGORIES)}},
+            {"name": "priority", "in": "query", "schema": {"type": "string", "enum": list(PRIORITIES)}},
+        ],
+    )
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Unsupported filter value")
+    @bp.response(200, SupportRequestSchema(many=True))
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @require_actor(staff=True)
-    def list_support_requests() -> ResponseReturnValue:
+    def list_support_requests() -> list[dict[str, Any]]:
         area = request.args.get("area", "").strip()
         status = request.args.get("status", "").strip()
         category = request.args.get("category", "").strip()
@@ -72,36 +107,50 @@ def create_blueprint() -> Blueprint:
             query = query.where(SupportRequest.area == area)
 
         if status:
-            if status not in {"pending", "in_progress", "completed"}:
+            if status not in STATUSES:
                 raise ValidationError("Invalid status")
             query = query.where(SupportRequest.status == status)
 
         if category:
-            if category not in ("welfare_check", "cooling_support", "other"):
+            if category not in CATEGORIES:
                 raise ValidationError("Invalid category")
             query = query.where(SupportRequest.category == category)
 
         if priority:
-            if priority not in ("low", "medium", "high"):
+            if priority not in PRIORITIES:
                 raise ValidationError("Invalid priority")
             query = query.where(SupportRequest.priority == priority)
 
-        records = db.session.scalars(query).all()
-        return jsonify([record.to_dict() for record in records])
+        return [record.to_dict() for record in db.session.scalars(query).all()]
 
     @bp.get("/support-requests/<int:request_id>")
+    @bp.doc(summary="Get one support request", security=AUTH_REQUIRED)
+    @bp.response(200, SupportRequestSchema)
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
     @require_actor(staff=True)
-    def get_support_request(request_id: int) -> ResponseReturnValue:
+    def get_support_request(request_id: int) -> dict[str, Any]:
         record = db.session.get(SupportRequest, request_id)
 
         if record is None:
             raise NotFoundError("Support request not found")
 
-        return jsonify(record.to_dict())
+        return record.to_dict()
 
     @bp.patch("/support-requests/<int:request_id>")
+    @bp.doc(
+        summary="Update a support request",
+        security=AUTH_REQUIRED,
+        requestBody={"required": True, "content": {"application/json": {"schema": SupportRequestUpdateSchema}}},
+    )
+    @bp.response(200, SupportRequestSchema)
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
     @require_actor(staff=True)
-    def update_support_request(request_id: int) -> ResponseReturnValue:
+    def update_support_request(request_id: int) -> dict[str, Any]:
         record = db.session.get(SupportRequest, request_id)
 
         if record is None:
@@ -157,6 +206,6 @@ def create_blueprint() -> Blueprint:
 
         db.session.commit()
 
-        return jsonify(record.to_dict())
+        return record.to_dict()
 
     return bp
