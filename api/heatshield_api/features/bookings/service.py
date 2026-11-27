@@ -12,6 +12,7 @@ place arriving at the same moment could both pass the check. Preventing that nee
 lock or constraint and is planned as separate work.
 
 Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
+Every saved change is recorded in the audit trail in the same commit (US06b).
 """
 
 from __future__ import annotations
@@ -21,6 +22,7 @@ from typing import Any
 
 from sqlalchemy import func, select
 
+from heatshield_api.features import audit
 from heatshield_api.features.bookings.models import STATUSES, Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
@@ -132,6 +134,8 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
         centre_id=centre_id, support_request_id=support_request_id, status="active", created_by=created_by
     )
     db.session.add(booking)
+    db.session.flush()  # assigns booking.id for the audit entry
+    audit.record(actor=created_by, item_type="booking", item_id=booking.id, action="created", new=_audited(booking))
     db.session.commit()
     return booking
 
@@ -165,7 +169,23 @@ def book_approved_allocation(*, centre_id: int, support_request_id: int, approve
     return create_booking({"centre_id": centre_id, "support_request_id": support_request_id}, created_by=approved_by)
 
 
-def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
+def _audited(booking: Booking) -> dict[str, Any]:
+    """The booking values the audit trail keeps before and after each change (US06b)."""
+    return {"centre_id": booking.centre_id, "status": booking.status}
+
+
+def _change_action(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
+    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated."""
+    status_changed = before["status"] != after["status"]
+    centre_changed = before["centre_id"] != after["centre_id"]
+    if status_changed and not centre_changed:
+        return "cancelled" if after["status"] == "cancelled" else "reactivated"
+    if centre_changed and not status_changed:
+        return "reassigned"
+    return "updated"
+
+
+def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str) -> Booking:
     """Move a booking to another centre, change its status, or both.
 
     All changes are validated before any is applied, so a refused update leaves the booking
@@ -177,6 +197,7 @@ def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
         booking_id: The booking to change.
         data: The request body. May contain ``centre_id`` and/or ``status``, and must not be
             empty.
+        changed_by: Username of the staff member making the change, for the audit trail.
 
     Returns:
         The updated booking.
@@ -206,7 +227,12 @@ def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
     if takes_new_place:
         _check_centre_can_take(_existing_centre(centre_id), excluding=booking.id)
 
+    before = _audited(booking)
     booking.centre_id = centre_id
     booking.status = status
+    after = _audited(booking)
+    if after != before:  # an update that changes nothing is not a change worth auditing
+        action = _change_action(before, after)
+        audit.record(actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after)
     db.session.commit()
     return booking

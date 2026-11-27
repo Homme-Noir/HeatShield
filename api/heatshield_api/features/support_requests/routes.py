@@ -12,6 +12,7 @@ from typing import Any
 from flask import request
 from flask_smorest import Blueprint
 
+from heatshield_api.features import audit
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.features.support_requests.schemas import (
     CATEGORIES,
@@ -24,7 +25,7 @@ from heatshield_api.features.support_requests.schemas import (
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
-from heatshield_api.shared.security import require_actor
+from heatshield_api.shared.security import current_actor, require_actor
 from heatshield_api.shared.validation import require_text
 
 
@@ -189,8 +190,19 @@ def create_blueprint() -> Blueprint:
 
             validated_data[field] = cleaned_value
 
+        old_status = record.status
         for field, value in validated_data.items():
             setattr(record, field, value)
+
+        if record.status != old_status:  # US06b: status changes go in the audit trail, in the same commit
+            audit.record(
+                actor=current_actor().username,
+                item_type="support_request",
+                item_id=record.id,
+                action="status_changed",
+                old={"status": old_status},
+                new={"status": record.status},
+            )
 
         db.session.commit()
 
