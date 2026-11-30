@@ -7,6 +7,7 @@ are used where they exist; otherwise the mock adapter answers.
 
 from __future__ import annotations
 
+from json import JSONDecodeError
 from typing import Any
 
 from flask import current_app, jsonify, request
@@ -16,7 +17,11 @@ from flask_smorest import Blueprint
 from heatshield_api.features.bookings import Booking
 from heatshield_api.features.suggestions import decisions, service
 from heatshield_api.features.suggestions.models import Suggestion
-from heatshield_api.features.suggestions.triage import RecordedTriageAdapter, TriageAdapter
+from heatshield_api.features.suggestions.triage import (
+    RecordedTriageAdapter,
+    RecordingValidationError,
+    TriageAdapter,
+)
 from heatshield_api.shared.errors import ValidationError
 from heatshield_api.shared.http import json_object
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
@@ -38,8 +43,17 @@ def _decided(suggestion: Suggestion, booking: Booking | None) -> ResponseReturnV
 
 
 def _adapters() -> list[TriageAdapter]:
+    """Load the configured adapter or allow the mock fallback."""
     path = current_app.config.get("HEATSHIELD_TRIAGE_RECORDINGS", "")
-    return [RecordedTriageAdapter(path)] if path else []
+
+    if not path:
+        return []
+
+    try:
+        return [RecordedTriageAdapter(path)]
+    except (OSError, UnicodeDecodeError, JSONDecodeError, RecordingValidationError):
+        current_app.logger.warning("Triage recording unavailable or invalid; using mock adapter.")
+        return []
 
 
 def create_blueprint() -> Blueprint:

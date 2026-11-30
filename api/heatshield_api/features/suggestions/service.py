@@ -7,6 +7,7 @@ It never touches the support request's confirmed fields or makes a booking.
 from __future__ import annotations
 
 import json
+import logging
 from collections.abc import Mapping, Sequence
 from typing import Any
 
@@ -23,6 +24,8 @@ from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.validation import positive_int, reject_unknown_fields
 
 CREATE_FIELDS = frozenset({"support_request_id"})
+
+logger = logging.getLogger(__name__)
 
 
 def _centre_options() -> list[CentreOption]:
@@ -64,7 +67,12 @@ def create_suggestion(
     request_data = {"area": support_request.area, "description": support_request.description}
     result = None
     for adapter in adapters:
-        result = adapter.triage(request_data, centres)
+        try:
+            result = adapter.triage(request_data, centres)
+        except TimeoutError:
+            logger.warning("Triage adapter timed out; trying fallback.")
+            continue
+
         if result is not None:
             break
     if result is None:
