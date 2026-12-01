@@ -23,7 +23,6 @@ ROOT = Path(__file__).resolve().parent
 API = ROOT / "api"
 UI = ROOT / "ui"
 DEV = {"HEATSHIELD_ENV": "development"}
-UI_APPS = "core,accounts,centres,heatshield_ui"
 API_SERVER = ("-m", "flask", "--app", "heatshield_api", "run", "--port", "5000", "--debug")
 UI_SERVER = ("manage.py", "runserver", "8000")
 
@@ -122,7 +121,7 @@ def coverage() -> None:
     env = {"COVERAGE_FILE": str(ROOT / ".coverage")}
     run("-m", "coverage", "erase", env=env)
     run("-m", "coverage", "run", "--source=api/heatshield_api", "-m", "pytest", env=env)
-    ui_source = f"--source={UI_APPS}"
+    ui_source = "--source=."  # every UI app; tests and migrations are omitted in pyproject.toml
     ui_config = "--rcfile=../pyproject.toml"
     run("-m", "coverage", "run", "--append", ui_config, ui_source, "manage.py", "test", cwd=UI, env=env)
     run("-m", "coverage", "report", env=env)

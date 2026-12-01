@@ -2,11 +2,14 @@
 
 import ast
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from django.test import SimpleTestCase
 
+from heatshield_ui.features import FEATURE_APPS, find_feature_apps, urls_module
+
 UI = Path(__file__).resolve().parent.parent
-APPS = ("accounts", "centres")
+APPS = FEATURE_APPS
 OURS = ("core", *APPS)
 
 
@@ -49,3 +52,38 @@ class ArchitectureTests(SimpleTestCase):
 
     def test_checker(self):
         self.assertEqual(imports_in("from centres import client\nimport requests.adapters"), {"centres", "requests"})
+
+
+class FeatureRegistryTests(SimpleTestCase):
+    """UI feature apps are found from their folders, not listed by hand (ADR-013)."""
+
+    def test_finds_folders_with_urls_and_skips_core_and_the_project(self):
+        self.assertIn("centres", FEATURE_APPS)
+        self.assertIn("accounts", FEATURE_APPS)
+        self.assertNotIn("core", FEATURE_APPS)
+        self.assertNotIn("heatshield_ui", FEATURE_APPS)
+        self.assertEqual(list(FEATURE_APPS), sorted(FEATURE_APPS))
+
+    def test_a_new_folder_with_urls_is_picked_up(self):
+        with TemporaryDirectory() as tmp:
+            for name in ("zeta", "alpha", "core", "notes"):
+                (Path(tmp) / name).mkdir()
+            for name in ("zeta", "alpha", "core"):
+                (Path(tmp) / name / "urls.py").write_text("")
+            self.assertEqual(find_feature_apps(Path(tmp)), ("alpha", "zeta"))
+
+    def test_every_app_declares_its_name_and_prefix(self):
+        for app in FEATURE_APPS:
+            urls = urls_module(app)
+            self.assertEqual(urls.app_name, app, app)
+            self.assertIsInstance(urls.url_prefix, str, app)
+            self.assertTrue(urls.url_prefix == "" or urls.url_prefix.endswith("/"), app)
+
+    def test_prefixes_do_not_clash(self):
+        prefixes = [urls_module(app).url_prefix for app in FEATURE_APPS]
+        self.assertEqual(len(prefixes), len(set(prefixes)))
+
+    def test_every_feature_app_is_installed(self):
+        from django.conf import settings
+
+        self.assertEqual([a for a in settings.INSTALLED_APPS if a in FEATURE_APPS], list(FEATURE_APPS))

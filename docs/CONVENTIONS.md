@@ -47,3 +47,10 @@ Agreed for the HeatShield repository. Where a test enforces a rule, it says so.
   `docs/api-routes`.
 - Commit messages start with the story ID: `US04a: add support request model`.
 - Pull request titles do the same and link the Trello card.
+- Branch from `main` and open the pull request against `main`, never against another feature
+  branch: a PR merged into a branch does not reach `main` (that is why #11 had to exist).
+- A branch is finished when its PR is merged, not when it is pushed. Open the PR as soon as the
+  story works, and merge `main` into your branch before asking for review if `main` has moved.
+- Merged branches are deleted (GitHub can do this automatically: Settings → General → "Automatically
+  delete head branches"). Their commits stay in `main`, and the PR page has a "Restore branch" button.
+  Locally: `git fetch --prune`, then `git branch -d <branch>`.

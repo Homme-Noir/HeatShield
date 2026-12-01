@@ -29,11 +29,14 @@ Rules (checked by `api/tests/test_architecture.py`): use other slices only throu
 
 ## UI: `ui/<slice>/`
 
-1. `python manage.py startapp <slice>`, then add it to `INSTALLED_APPS` and include its urls in
-   `heatshield_ui/urls.py`. Never name an app after a library (`requests`, `django`, `flask`...):
-   it would hide that library from the whole UI.
-2. In `urls.py`, set `app_name = "<slice>"` and use short names (`list`, `detail`), so links read
-   `{% url 'bookings:detail' booking.id %}`.
+1. `python manage.py startapp <slice>` and give it a `urls.py`. That is all the registration it
+   needs: any `ui/<folder>` with a `urls.py` is installed, routed, given its nav link, checked by the
+   architecture test and measured by coverage (ADR-013). You change no shared file. Never name an app after a library (`requests`, `django`, `flask`...): it would hide that
+   library from the whole UI.
+2. In `urls.py`, set `app_name = "<slice>"`, `url_prefix = "<slice>/"` and, if it needs a nav link,
+   `nav = NavLink("Bookings", "bookings:list", staff_only=True)` (from `core.navigation`). Use short
+   URL names (`list`, `detail`), so links read `{% url 'bookings:detail' booking.id %}`. A
+   `staff_only` link is only hidden: the views must still refuse non-staff.
 3. `client.py`: functions calling `core.api.call(..., user=request.user)`. Views never use `requests`.
 4. Views use `@login_required`. Templates extend `core/base.html`.
 5. Tests in `<slice>/tests.py`, patching `<slice>.views.client.<function>`.

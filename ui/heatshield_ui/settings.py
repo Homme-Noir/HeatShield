@@ -7,6 +7,8 @@ from pathlib import Path
 
 from django.core.exceptions import ImproperlyConfigured
 
+from heatshield_ui.features import FEATURE_APPS
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 DEBUG = os.environ.get("HEATSHIELD_ENV", "production") == "development"
@@ -34,8 +36,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "core",
-    "accounts",
-    "centres",
+    *FEATURE_APPS,  # every ui/<folder> with a urls.py, found by heatshield_ui/features.py
 ]
 
 MIDDLEWARE = [
@@ -94,6 +95,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "heatshield_ui.context_processors.nav_links",
             ]
         },
     }

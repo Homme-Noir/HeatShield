@@ -78,3 +78,18 @@ ADR-006 kept mypy out of CI so it would never block a teammate. In practice a mo
 afterwards. `check` (and so CI) now runs mypy on the API. CI also runs on Python 3.10 and 3.12, because the
 README promises 3.10 or newer but CI only tried 3.12. The rest of ADR-006 stands.
 Cost: a type error now fails a pull request; CI takes two runs instead of one.
+
+## ADR-013 UI feature apps are found from their folders (refines ADR-004)
+ADR-004 aimed for teammates rarely touching the same files, but every new Django app had to be added
+to five shared places (`INSTALLED_APPS`, `heatshield_ui/urls.py`, the nav in `base.html`, the
+architecture test's app list and the coverage source list). Every pair of open UI branches therefore
+conflicted, and each merge forced the other branches to be updated again (seen with #12, #15, #16).
+A hand-kept list in one file would still conflict whenever two branches add an app at the same spot.
+Now `heatshield_ui/features.py` treats every `ui/<folder>` with a `urls.py` (except `core` and
+`heatshield_ui`) as a feature app. Settings, routes, the nav bar and the architecture test use that
+list; each app's `urls.py` declares its own `url_prefix` and optional `nav` link; coverage measures
+the whole `ui` folder. Adding an app changes no shared file.
+Cost: what is installed is decided by folders rather than written out, so it is one step less
+obvious, and a half-built app folder with a `urls.py` is installed straight away. Tests check that
+every app declares its name and prefix and that prefixes do not clash. The API's `app.py` still
+registers blueprints by hand; slices are added there rarely enough not to need this yet.
