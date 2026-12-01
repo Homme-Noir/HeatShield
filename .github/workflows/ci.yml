@@ -3,13 +3,21 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read
 jobs:
   checks:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]  # oldest the README promises, and the newest we use
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
-      - run: python heatshield_execute.py check
+      - run: python heatshield_execute.py check  # lint, typecheck, coverage (80%), pip-audit

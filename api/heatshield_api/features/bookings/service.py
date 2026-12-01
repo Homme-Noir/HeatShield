@@ -11,7 +11,9 @@ Known limitation: the capacity check and the save are separate steps. Two reques
 place arriving at the same moment could both pass the check. Preventing that needs a database
 lock or constraint and is planned as separate work.
 
-Implements user story US04b. :func:`centre_availability` adds the availability view for US07b.
+Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
+:func:`centre_availability` adds the availability view for US07b.
+Every saved change is recorded in the audit trail in the same commit (US06b).
 """
 
 from __future__ import annotations
@@ -21,12 +23,13 @@ from typing import Any
 
 from sqlalchemy import ColumnElement, func, select
 
+from heatshield_api.features import audit
 from heatshield_api.features.bookings.models import STATUSES, Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import ConflictError, NotFoundError, ValidationError
-from heatshield_api.shared.validation import positive_int, reject_unknown_fields
+from heatshield_api.shared.validation import MAX_ID, positive_int, reject_unknown_fields
 
 #: Fields a client may send when creating a booking. Status is always set by the server.
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
@@ -126,9 +129,14 @@ def centre_availability() -> list[dict[str, Any]]:
 def get_booking(booking_id: int) -> Booking:
     """Load a booking by id.
 
+    An id outside the range the database can store cannot exist, so it is reported as not
+    found rather than passed to the database, where it would raise OverflowError.
+
     Raises:
         NotFoundError: No booking has this id.
     """
+    if not 1 <= booking_id <= MAX_ID:
+        raise NotFoundError("Booking not found")
     booking = db.session.get(Booking, booking_id)
     if booking is None:
         raise NotFoundError("Booking not found")
@@ -169,15 +177,70 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
         centre_id=centre_id, support_request_id=support_request_id, status="active", created_by=created_by
     )
     db.session.add(booking)
-    # US07c: a booked request is being acted on. Saved in the same commit as the booking, so a
-    # refused or failed booking never leaves the request's status changed.
+    db.session.flush()  # assigns booking.id for the audit entry
+    audit.record(actor=created_by, item_type="booking", item_id=booking.id, action="created", new=_audited(booking))
+    # US07c: a booked request is being acted on. Saved and audited in the same commit as the booking,
+    # so a refused or failed booking never leaves the request's status changed.
     if support_request.status == "pending":
         support_request.status = "in_progress"
+        audit.record(
+            actor=created_by,
+            item_type="support_request",
+            item_id=support_request.id,
+            action="status_changed",
+            old={"status": "pending"},
+            new={"status": "in_progress"},
+        )
     db.session.commit()
     return booking
 
 
-def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
+def book_approved_allocation(*, centre_id: int, support_request_id: int, approved_by: str) -> Booking:
+    """Reserve the place for an allocation that staff have just approved (US08d).
+
+    An AI suggestion can name a centre long before staff approve it, and the centre may have
+    filled or closed since. This re-checks the centre at the moment of approval by going through
+    :func:`create_booking`, so approval follows exactly the same rules as ``POST /bookings``: it
+    raises the same ``ConflictError`` ("Centre is full" or "Centre is closed"), which the shared
+    error handler turns into the same 409 JSON response, and nothing is saved when it is refused.
+
+    US08c's approve action must call this function rather than writing :class:`Booking` rows
+    itself, and must apply its own changes (confirming the suggestion, the audit entry) only after
+    this returns, so a refused approval leaves the suggestion pending.
+
+    Args:
+        centre_id: The centre named in the approved allocation.
+        support_request_id: The request being allocated.
+        approved_by: Username of the staff member approving it, stored as the booking's creator.
+
+    Returns:
+        The saved, active booking.
+
+    Raises:
+        ValidationError: An id is not a positive whole number.
+        NotFoundError: The centre or the support request does not exist.
+        ConflictError: The centre is closed or full now, whatever it was when suggested.
+    """
+    return create_booking({"centre_id": centre_id, "support_request_id": support_request_id}, created_by=approved_by)
+
+
+def _audited(booking: Booking) -> dict[str, Any]:
+    """The booking values the audit trail keeps before and after each change (US06b)."""
+    return {"centre_id": booking.centre_id, "status": booking.status}
+
+
+def _change_action(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
+    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated."""
+    status_changed = before["status"] != after["status"]
+    centre_changed = before["centre_id"] != after["centre_id"]
+    if status_changed and not centre_changed:
+        return "cancelled" if after["status"] == "cancelled" else "reactivated"
+    if centre_changed and not status_changed:
+        return "reassigned"
+    return "updated"
+
+
+def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str) -> Booking:
     """Move a booking to another centre, change its status, or both.
 
     All changes are validated before any is applied, so a refused update leaves the booking
@@ -189,6 +252,7 @@ def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
         booking_id: The booking to change.
         data: The request body. May contain ``centre_id`` and/or ``status``, and must not be
             empty.
+        changed_by: Username of the staff member making the change, for the audit trail.
 
     Returns:
         The updated booking.
@@ -218,7 +282,12 @@ def update_booking(booking_id: int, data: Mapping[str, Any]) -> Booking:
     if takes_new_place:
         _check_centre_can_take(_existing_centre(centre_id), excluding=booking.id)
 
+    before = _audited(booking)
     booking.centre_id = centre_id
     booking.status = status
+    after = _audited(booking)
+    if after != before:  # an update that changes nothing is not a change worth auditing
+        action = _change_action(before, after)
+        audit.record(actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after)
     db.session.commit()
     return booking

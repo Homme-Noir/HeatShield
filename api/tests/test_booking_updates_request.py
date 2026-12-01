@@ -14,6 +14,10 @@ def request_status(client, staff, request_id):
     return client.get(f"/support-requests/{request_id}", headers=staff).get_json()["status"]
 
 
+def request_trail(client, staff, request_id):
+    return client.get(f"/audit?item_type=support_request&item_id={request_id}", headers=staff).get_json()
+
+
 def remaining_at(client, staff, name):
     rows = client.get("/availability", headers=staff).get_json()
     return next(row["remaining"] for row in rows if row["name"] == name)
@@ -55,3 +59,32 @@ def test_refused_booking_at_closed_centre_leaves_request_pending(client, staff, 
 
     assert book(client, staff, chapel, request_id).status_code == 409
     assert request_status(client, staff, request_id) == "pending"
+
+
+def test_status_change_from_booking_is_in_the_audit_trail(client, staff, riverside):
+    """US06b records every request status change, including the one a booking makes."""
+    request_id = new_support_request(client, staff)
+
+    book(client, staff, riverside, request_id)
+
+    [entry] = request_trail(client, staff, request_id)
+    assert entry["action"] == "status_changed"
+    assert entry["actor"] == "sam"
+    assert entry["old_value"] == {"status": "pending"}
+    assert entry["new_value"] == {"status": "in_progress"}
+
+
+def test_booking_an_in_progress_request_adds_no_status_entry(client, staff, riverside):
+    request_id = new_support_request(client, staff, "in_progress")
+    entries_before = len(request_trail(client, staff, request_id))
+
+    book(client, staff, riverside, request_id)
+
+    assert len(request_trail(client, staff, request_id)) == entries_before
+
+
+def test_refused_booking_adds_no_status_entry(client, staff, chapel):
+    request_id = new_support_request(client, staff)
+
+    assert book(client, staff, chapel, request_id).status_code == 409
+    assert request_trail(client, staff, request_id) == []

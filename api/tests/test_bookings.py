@@ -263,3 +263,53 @@ def test_booking_at_centre_that_has_closed_can_still_be_cancelled(app, client, s
 
     assert response.status_code == 200
     assert response.get_json()["status"] == "cancelled"
+
+
+# Review follow-ups: access to reads and updates, and ids too large for the database
+
+
+def test_non_staff_cannot_read_a_booking(client, non_staff, booking):
+    response = client.get(f"/bookings/{booking['id']}", headers=non_staff)
+
+    assert response.status_code == 403
+    assert response.get_json() == {"error": "staff role required"}
+
+
+def test_unauthenticated_user_cannot_update_a_booking(client, staff, booking):
+    response = client.patch(f"/bookings/{booking['id']}", json={"status": "cancelled"})
+
+    assert response.status_code == 401
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json()["status"] == "active"
+
+
+#: One past the largest id SQLite can store (a signed 64-bit integer).
+TOO_LARGE = 2**63
+
+
+@pytest.mark.parametrize("field", ["centre_id", "support_request_id"])
+@pytest.mark.parametrize("huge", [TOO_LARGE, 10**30])
+def test_create_booking_with_id_too_large_for_database_is_400(
+    app, client, staff, riverside, support_request_id, field, huge
+):
+    body = {"centre_id": riverside, "support_request_id": support_request_id, field: huge}
+
+    response = client.post("/bookings", json=body, headers=staff)
+
+    assert response.status_code == 400
+    assert response.get_json() == {"error": f"{field} must be a positive whole number"}
+    assert booking_count(app) == 0
+
+
+def test_move_booking_to_id_too_large_for_database_is_400(client, staff, booking):
+    response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": TOO_LARGE}, headers=staff)
+
+    assert response.status_code == 400
+    assert client.get(f"/bookings/{booking['id']}", headers=staff).get_json() == booking
+
+
+@pytest.mark.parametrize("method", ["get", "patch"])
+def test_booking_url_with_id_too_large_for_database_is_404(client, staff, method):
+    response = getattr(client, method)(f"/bookings/{TOO_LARGE}", json={"status": "cancelled"}, headers=staff)
+
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "Booking not found"}

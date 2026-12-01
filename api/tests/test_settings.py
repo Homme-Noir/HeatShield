@@ -29,3 +29,11 @@ def test_from_env():
 def test_settings_are_immutable():
     with pytest.raises(AttributeError):
         Settings().env = "development"
+
+
+def test_docs_flag_from_env_and_default():
+    assert Settings.from_env({}).docs_enabled is False
+    assert Settings.from_env({"HEATSHIELD_API_DOCS": "1"}).docs_enabled is True
+    assert Settings(env="production").docs_visible is False
+    assert Settings(env="development").docs_visible is True
+    assert Settings(env="production", docs_enabled=True).docs_visible is True

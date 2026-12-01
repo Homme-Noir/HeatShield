@@ -9,9 +9,11 @@ from unittest import skip
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.contrib.auth.models import AnonymousUser
+from django.test import SimpleTestCase, TestCase
 
 from core.api import ApiError
+from dashboard import client
 
 URL = "/dashboard/"
 
@@ -210,3 +212,32 @@ class StatusFormTests(TestCase):
         #   -> redirect to /dashboard/ with a "Status updated." message
         #   An invalid status or an ApiError shows a message and changes nothing.
         raise NotImplementedError
+
+
+class ClientTests(SimpleTestCase):
+    """``dashboard/client.py`` calls the right API paths (the API itself is never contacted)."""
+
+    def setUp(self):
+        self.user = AnonymousUser()
+
+    @patch("dashboard.client.api.call", return_value=[])
+    def test_availability_calls_get_availability(self, call):
+        client.availability(self.user)
+        call.assert_called_once_with("GET", "/availability", user=self.user)
+
+    @patch("dashboard.client.api.call", return_value={})
+    def test_request_counts_calls_the_counts_endpoint(self, call):
+        client.request_counts(self.user)
+        call.assert_called_once_with("GET", "/support-requests/counts", user=self.user)
+
+    @patch("dashboard.client.api.call", return_value=[])
+    def test_support_requests_lists_all_requests(self, call):
+        client.support_requests(self.user)
+        call.assert_called_once_with("GET", "/support-requests", user=self.user)
+
+    @patch("dashboard.client.api.call", return_value={"id": 5})
+    def test_create_booking_posts_both_ids(self, call):
+        self.assertEqual(client.create_booking(self.user, centre_id=1, support_request_id=7), {"id": 5})
+        call.assert_called_once_with(
+            "POST", "/bookings", user=self.user, json={"centre_id": 1, "support_request_id": 7}
+        )
