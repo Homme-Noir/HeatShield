@@ -1,5 +1,6 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
+from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
 from django.views.decorators.http import require_POST
@@ -14,9 +15,16 @@ OPEN_STATUSES = ("pending", "in_progress")
 REFUSALS = (400, 404, 409)
 
 
+def _require_staff(request: HttpRequest) -> None:
+    """The dashboard is for staff (the nav only links it for them); refuse others before calling the API."""
+    if not request.user.is_staff:
+        raise PermissionDenied
+
+
 @login_required
 def show(request: HttpRequest) -> HttpResponse:
     """Availability, request counts (US07b) and the booking form (US07c)."""
+    _require_staff(request)
     try:
         centres = client.availability(request.user)
         counts = client.request_counts(request.user)
@@ -36,6 +44,7 @@ def show(request: HttpRequest) -> HttpResponse:
 @require_POST
 def create_booking(request: HttpRequest) -> HttpResponse:
     """Book a place for a request at a centre, then return to the dashboard (US07c criterion 1)."""
+    _require_staff(request)
     try:
         support_request_id = int(request.POST["support_request_id"])
         centre_id = int(request.POST["centre_id"])

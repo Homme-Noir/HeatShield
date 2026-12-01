@@ -147,7 +147,7 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     """Create an active booking after checking the input and the centre.
 
     Every check runs before anything is written, so a refused booking leaves the database
-    unchanged.
+    unchanged. A ``pending`` support request moves to ``in_progress`` when it is booked (US07c).
 
     Args:
         data: The request body. Must contain ``centre_id`` and ``support_request_id`` and
@@ -161,8 +161,6 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
         ValidationError: A field is missing, unknown, or not a positive whole number.
         NotFoundError: The centre or the support request does not exist.
         ConflictError: The centre is closed or full.
-
-    A ``pending`` support request moves to ``in_progress`` when it is booked (US07c).
     """
     reject_unknown_fields(data, CREATE_FIELDS)
     centre_id = positive_int(data.get("centre_id"), "centre_id")

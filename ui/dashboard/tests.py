@@ -214,6 +214,23 @@ class StatusFormTests(TestCase):
         raise NotImplementedError
 
 
+class StaffOnlyTests(TestCase):
+    """Non-staff are refused before any API call (the nav does not link the dashboard for them)."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.volunteer = get_user_model().objects.create_user("vic", password="x" * 12)
+
+    @patch("dashboard.views.client")
+    def test_non_staff_get_403_and_no_api_call(self, api_client):
+        self.client.force_login(self.volunteer)
+        self.assertEqual(self.client.get(URL).status_code, 403)
+        self.assertEqual(
+            self.client.post("/dashboard/bookings/", {"support_request_id": "7", "centre_id": "1"}).status_code, 403
+        )
+        self.assertEqual(api_client.mock_calls, [])
+
+
 class ClientTests(SimpleTestCase):
     """``dashboard/client.py`` calls the right API paths (the API itself is never contacted)."""
 
