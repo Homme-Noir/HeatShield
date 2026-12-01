@@ -25,6 +25,8 @@ def create_app(settings: Settings | None = None) -> Flask:
         SQLALCHEMY_DATABASE_URI=settings.database_url,
         HEATSHIELD_SERVICE_TOKEN=settings.service_token,
         HEATSHIELD_TRIAGE_RECORDINGS=settings.triage_recordings,
+        # US10e: checked now, so a missing or broken protocol file stops startup instead of reaching staff.
+        HEATSHIELD_EMERGENCY_PROTOCOL=support_requests.load_emergency_protocol(settings.emergency_protocol),
     )
     if settings.database_url.startswith("sqlite:///"):
         Path(settings.database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)

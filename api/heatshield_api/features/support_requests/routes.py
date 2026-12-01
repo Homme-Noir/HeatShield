@@ -9,16 +9,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from flask import request
+from flask import current_app, request
 from flask_smorest import Blueprint
 
 from heatshield_api.features import audit
 from heatshield_api.features.support_requests import service
+from heatshield_api.features.support_requests.emergency import EmergencyProtocol
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.features.support_requests.schemas import (
     CATEGORIES,
     PRIORITIES,
     STATUSES,
+    EscalationSchema,
     RequestCountsSchema,
     SupportRequestCreateSchema,
     SupportRequestSchema,
@@ -29,6 +31,12 @@ from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
 from heatshield_api.shared.validation import require_text
+
+
+def _emergency_protocol() -> EmergencyProtocol:
+    """US10e: the protocol checked and loaded when the app started (see app.py)."""
+    protocol: EmergencyProtocol = current_app.config["HEATSHIELD_EMERGENCY_PROTOCOL"]
+    return protocol
 
 
 def create_blueprint() -> Blueprint:
@@ -77,6 +85,19 @@ def create_blueprint() -> Blueprint:
         )
 
         db.session.add(support_request)
+
+        # US10e: flag emergency wording and record it in the audit trail, in the same commit.
+        support_request.refresh_emergency_flag(_emergency_protocol())
+        if support_request.emergency_flag:
+            db.session.flush()  # gives the request its id for the audit entry
+            audit.record(
+                actor=current_actor().username,
+                item_type="support_request",
+                item_id=support_request.id,
+                action="emergency_flagged",
+                new={"emergency_terms": support_request.emergency_state()["emergency_terms"]},
+            )
+
         db.session.commit()
 
         return support_request.to_dict()
@@ -91,6 +112,12 @@ def create_blueprint() -> Blueprint:
             {"name": "status", "in": "query", "schema": {"type": "string", "enum": list(STATUSES)}},
             {"name": "category", "in": "query", "schema": {"type": "string", "enum": list(CATEGORIES)}},
             {"name": "priority", "in": "query", "schema": {"type": "string", "enum": list(PRIORITIES)}},
+            {
+                "name": "emergency",
+                "in": "query",
+                "description": "US10e: true for flagged requests only, false for unflagged only",
+                "schema": {"type": "string", "enum": ["true", "false"]},
+            },
         ],
     )
     @bp.alt_response(400, schema=ApiErrorSchema, description="Unsupported filter value")
@@ -122,6 +149,12 @@ def create_blueprint() -> Blueprint:
             if priority not in PRIORITIES:
                 raise ValidationError("Invalid priority")
             query = query.where(SupportRequest.priority == priority)
+
+        emergency = request.args.get("emergency")  # US10e
+        if emergency is not None:
+            if emergency not in ("true", "false"):
+                raise ValidationError("emergency must be true or false")
+            query = query.where(SupportRequest.emergency_flag == (emergency == "true"))
 
         return [record.to_dict() for record in db.session.scalars(query).all()]
 
@@ -216,8 +249,46 @@ def create_blueprint() -> Blueprint:
                 new={"status": record.status},
             )
 
+        # US10e: re-check the wording; a change to the flag goes in the audit trail, in the same commit.
+        old_emergency = record.emergency_state()
+        if record.refresh_emergency_flag(_emergency_protocol()):
+            audit.record(
+                actor=current_actor().username,
+                item_type="support_request",
+                item_id=record.id,
+                action="emergency_flag_changed",
+                old=old_emergency,
+                new=record.emergency_state(),
+            )
+
         db.session.commit()
 
         return record.to_dict()
+
+    @bp.get("/support-requests/<int:request_id>/escalation")
+    @bp.doc(
+        summary="Get the simulated escalation steps for a request (US10e)",
+        description="Steps come from the configured protocol and are shown only for a flagged request. "
+        "Simulated, for an educational prototype: not medical advice.",
+        security=AUTH_REQUIRED,
+    )
+    @bp.response(200, EscalationSchema)
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
+    @require_actor(staff=True)
+    def get_support_request_escalation(request_id: int) -> dict[str, Any]:
+        record = db.session.get(SupportRequest, request_id)
+
+        if record is None:
+            raise NotFoundError("Support request not found")
+
+        state = record.emergency_state()
+        return {
+            "support_request_id": record.id,
+            **state,
+            "simulated": True,
+            "protocol_steps": list(_emergency_protocol().steps) if state["emergency_flag"] else [],
+        }
 
     return bp

@@ -1,0 +1,23 @@
+{
+  "_about": "US10e emergency wording and SIMULATED escalation steps. Educational prototype with fictional data: not for real emergencies and not medical advice. Replace protocol_steps with the tutor-defined simulated protocol when it is supplied. Terms are matched as whole words, ignoring case.",
+  "terms": [
+    "collapsed",
+    "unconscious",
+    "unresponsive",
+    "not breathing",
+    "can't breathe",
+    "cannot breathe",
+    "chest pain",
+    "seizure",
+    "fit",
+    "fainted",
+    "call 999"
+  ],
+  "protocol_steps": [
+    "SIMULATED PROTOCOL: educational prototype, not for real emergencies.",
+    "1. Stop routine triage for this request.",
+    "2. Tell the duty coordinator straight away (simulated).",
+    "3. Record who raised the escalation and when.",
+    "4. Give no medical or treatment advice through HeatShield."
+  ]
+}
