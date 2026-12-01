@@ -36,6 +36,7 @@ INSTALLED_APPS = [
     "core",
     "accounts",
     "centres",
+    "suggestions",
 ]
 
 MIDDLEWARE = [
