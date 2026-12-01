@@ -21,6 +21,7 @@ import json
 import pytest
 
 from heatshield_api import Settings, create_app
+from heatshield_api.features.support_requests import load_emergency_protocol
 
 TOKEN = "test-service-token"
 
@@ -59,6 +60,25 @@ def test_us10e_phrase_matches_across_extra_spaces_and_line_breaks(client, staff)
 
     assert body["emergency_flag"] is True
     assert body["emergency_terms"] == ["chest pain"]
+
+
+@pytest.mark.parametrize("apostrophe", ["\u2019", "\u2018", "\u02bc"])
+def test_us10e_curly_apostrophe_matches_a_straight_one(client, staff, apostrophe):
+    """Phone keyboards type "can't" with a curly apostrophe (U+2019); it must still be flagged."""
+    body = new_request(client, staff, f"I can{apostrophe}t breathe properly").get_json()
+
+    assert body["emergency_flag"] is True
+    assert body["emergency_terms"] == ["can't breathe"]
+
+
+def test_us10e_curly_apostrophe_in_the_file_matches_typed_text(tmp_path):
+    protocol = tmp_path / "protocol.json"
+    protocol.write_text(json.dumps({"terms": ["won\u2019t wake"], "protocol_steps": ["Step A"]}))
+
+    loaded = load_emergency_protocol(protocol)
+
+    assert loaded.terms == ("won't wake",)
+    assert loaded.find_terms("He won't wake up") == ["won't wake"]
 
 
 def test_us10e_flag_is_shown_when_one_request_is_read(client, staff):

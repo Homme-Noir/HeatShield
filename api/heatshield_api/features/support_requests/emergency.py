@@ -23,6 +23,9 @@ from pathlib import Path
 from typing import Final
 
 DEFAULT_PROTOCOL_PATH: Final = Path(__file__).resolve().parent / "emergency_protocol.json"
+#: Curly and modifier apostrophes (U+2018, U+2019, U+02BC; phone keyboards type U+2019) read as a
+#: plain ', so "can't" typed on a phone still matches the configured "can't".
+_APOSTROPHES: Final = str.maketrans({"\u2018": "'", "\u2019": "'", "\u02bc": "'"})
 
 
 @dataclass(frozen=True)
@@ -37,8 +40,10 @@ class EmergencyProtocol:
         """Return the configured terms found in ``text``, in the order the file lists them.
 
         Matching ignores case, needs whole words (``fit`` does not match ``benefit``) and allows
-        any spaces or line breaks between the words of a phrase (``chest   pain``).
+        any spaces or line breaks between the words of a phrase (``chest   pain``). Curly
+        apostrophes (U+2019 and similar) count as straight ones.
         """
+        text = text.translate(_APOSTROPHES)
         return [term for term, pattern in self._patterns if pattern.search(text)]
 
 
@@ -73,7 +78,7 @@ def load_emergency_protocol(path: str | Path | None = None) -> EmergencyProtocol
     if not isinstance(steps, list) or not steps or not all(isinstance(s, str) and s.strip() for s in steps):
         raise ValueError(f"The emergency protocol file {source} needs a non-empty list of text protocol_steps")
 
-    cleaned = tuple(" ".join(term.lower().split()) for term in terms)
+    cleaned = tuple(" ".join(term.translate(_APOSTROPHES).lower().split()) for term in terms)
     return EmergencyProtocol(
         terms=cleaned,
         steps=tuple(step.strip() for step in steps),
