@@ -4,14 +4,23 @@
 <h1>Cooling centres</h1>
 {% if centres %}
 <table>
-  <thead><tr><th>Name</th><th>Area</th><th>Capacity</th><th>Status</th></tr></thead>
+  <thead><tr><th>Name</th><th>Area</th><th>Capacity</th><th>Status</th>{% if user.is_staff %}<th>Action</th>{% endif %}</tr></thead>
   <tbody>
   {% for c in centres %}
   <tr>
-    <td data-label="Name">{{ c.name }}</td>
+    <td data-label="Name"><a href="{% url 'centres:detail' c.id %}">{{ c.name }}</a></td>
     <td data-label="Area">{{ c.area }}</td>
     <td data-label="Capacity">{{ c.capacity }}</td>
     <td data-label="Status">{% if c.is_open %}Open{% else %}<span class="tag-closed">Closed</span>{% endif %}</td>
+    {% if user.is_staff %}
+    <td data-label="Action">
+      {% if c.is_open %}
+        <a href="{% url 'centres:close' c.id %}">Close</a>
+      {% else %}
+        <form method="post" action="{% url 'centres:reopen' c.id %}">{% csrf_token %}<button type="submit">Reopen</button></form>
+      {% endif %}
+    </td>
+    {% endif %}
   </tr>
   {% endfor %}
   </tbody>
