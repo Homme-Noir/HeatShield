@@ -106,8 +106,13 @@ def reopen_centre(request: HttpRequest, centre_id: int) -> HttpResponse:
 def reassign_booking(request: HttpRequest, centre_id: int, booking_id: int) -> HttpResponse:
     _require_staff(request)
     raw = request.POST.get("centre_id", "")
-    if not raw.isdigit() or int(raw) < 1:
+    if not raw:
         messages.error(request, f"Booking #{booking_id} not moved: choose a centre.")
+        return redirect("centres:detail", centre_id=centre_id)
+    # Only plain ASCII digits naming a positive id: str.isdigit() alone also accepts characters such
+    # as "\u00b2" that int() cannot convert (the defect Kayode found in #16).
+    if not (raw.isascii() and raw.isdigit() and int(raw) >= 1):
+        messages.error(request, f"Booking #{booking_id} not moved: not a valid centre.")
         return redirect("centres:detail", centre_id=centre_id)
     try:
         client.reassign(request.user, booking_id, int(raw))

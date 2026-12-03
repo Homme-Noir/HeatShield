@@ -149,6 +149,26 @@ class StaffClosureTests(TestCase):
             self.client.post("/centres/2/bookings/71/reassign/", bad)
         reassign.assert_not_called()
 
+    @patch(CLIENT + "reassign")
+    def test_malformed_centre_shows_not_a_valid_centre_without_calling_the_api(self, reassign):
+        # Same defect Kayode found in #16: "\u00b2" passed isdigit() but crashed int().
+        for bad in ("\u00b2", "\u0663", "0", "1.5", " 1", "1e3"):
+            resp = self.client.post("/centres/2/bookings/71/reassign/", {"centre_id": bad})
+            self.assertEqual(resp.status_code, 302, repr(bad))
+        reassign.assert_not_called()
+
+    @patch(CLIENT + "affected_bookings", return_value=FLAGGED)
+    @patch(CLIENT + "availability", return_value=AVAILABILITY)
+    def test_malformed_centre_message(self, *_m):
+        resp = self.client.post("/centres/2/bookings/71/reassign/", {"centre_id": "\u00b2"}, follow=True)
+        self.assertContains(resp, "Booking #71 not moved: not a valid centre.")
+
+    @patch(CLIENT + "affected_bookings", return_value=FLAGGED)
+    @patch(CLIENT + "availability", return_value=AVAILABILITY)
+    def test_no_centre_chosen_still_asks_to_choose(self, *_m):
+        resp = self.client.post("/centres/2/bookings/71/reassign/", {"centre_id": ""}, follow=True)
+        self.assertContains(resp, "Booking #71 not moved: choose a centre.")
+
     @patch(CLIENT + "cancel_booking")
     def test_cancelling_a_flagged_booking(self, cancel):
         resp = self.client.post("/centres/2/bookings/72/cancel/")
