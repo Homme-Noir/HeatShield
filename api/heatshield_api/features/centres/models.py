@@ -9,7 +9,7 @@ from heatshield_api.shared.db import db
 
 
 class Centre(db.Model):  # type: ignore[name-defined,misc]
-    """A fictional cooling centre. Booked and remaining places come later (US04b, US07b)."""
+    """A fictional cooling centre. Staff can close and reopen it (centre-closure change request)."""
 
     __tablename__ = "centres"
     __table_args__ = (CheckConstraint("capacity >= 0", name="ck_centres_capacity_non_negative"),)

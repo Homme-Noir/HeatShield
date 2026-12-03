@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from flask import request
 from flask_smorest import Blueprint
 
 from heatshield_api.features.bookings import service
@@ -36,6 +37,21 @@ def create_blueprint() -> Blueprint:
         ``PATCH /bookings/<id>``, to register with ``api.register_blueprint``.
     """
     bp = Blueprint("bookings", __name__, description="Cooling-space bookings")
+
+    @bp.get("/bookings")
+    @bp.doc(
+        summary="List bookings",
+        description="Oldest first. Optional filters: centre_id, status, support_request_id.",
+        security=AUTH_REQUIRED,
+    )
+    @bp.response(200, BookingSchema(many=True))
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Unknown filter or invalid filter value")
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @require_actor(staff=True)
+    def list_bookings() -> list[dict[str, Any]]:
+        """List bookings, for example the ones a centre closure flagged."""
+        return [b.to_dict() for b in service.list_bookings(request.args.to_dict())]
 
     @bp.post("/bookings")
     @bp.doc(summary="Book a place at a cooling centre", security=AUTH_REQUIRED, requestBody=_body(BookingCreateSchema))

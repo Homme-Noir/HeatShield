@@ -18,6 +18,9 @@ from heatshield_api.shared.db import db
 
 #: Every status a booking can have. The database check constraint lists the same values.
 STATUSES: Final = ("active", "cancelled")
+#: Every status a booking can have. "needs_reassignment" is never set by staff: only closing the
+#: booking's centre sets it, so it is kept out of :data:`STATUSES` (the ones staff may send).
+ALL_STATUSES: Final = (*STATUSES, "needs_reassignment")
 
 
 class Booking(db.Model):  # type: ignore[name-defined,misc]
@@ -27,12 +30,15 @@ class Booking(db.Model):  # type: ignore[name-defined,misc]
         id: Primary key.
         centre_id: The centre where the place is reserved.
         support_request_id: The support request the booking was made for.
-        status: ``"active"`` while the place is held, ``"cancelled"`` once released.
+        status: ``"active"`` while the place is held, ``"cancelled"`` once released, and
+            ``"needs_reassignment"`` after its centre closes (no place held until staff move it).
         created_by: Username of the staff member who made the booking.
     """
 
     __tablename__ = "bookings"
-    __table_args__ = (CheckConstraint("status IN ('active', 'cancelled')", name="ck_bookings_status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'cancelled', 'needs_reassignment')", name="ck_bookings_status"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Indexed because capacity checks count bookings per centre on every booking attempt.

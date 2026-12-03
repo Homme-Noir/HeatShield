@@ -19,7 +19,7 @@ def booking_count(app):
 
 
 def set_centre_open(app, centre_id, is_open):
-    """Open or close a centre directly in the database (there is no endpoint for this yet)."""
+    """Open or close a centre directly in the database, skipping PATCH /centres/<id> and its audit entry."""
     with app.app_context():
         db.session.get(Centre, centre_id).is_open = is_open
         db.session.commit()

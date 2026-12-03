@@ -190,7 +190,7 @@ def test_invalid_status_change_adds_no_entry(client, staff, support_request_id):
         "",
         "?item_type=booking",
         "?item_id=1",
-        "?item_type=centre&item_id=1",
+        "?item_type=volunteer&item_id=1",
         "?item_type=booking&item_id=0",
         "?item_type=booking&item_id=x",
     ],
@@ -220,4 +220,4 @@ def test_recording_an_unknown_item_type_is_a_programming_error(app):
     from heatshield_api.features.audit import record
 
     with app.app_context(), pytest.raises(ValueError, match="Unknown audit item type"):
-        record(actor="sam", item_type="centre", item_id=1, action="created")
+        record(actor="sam", item_type="volunteer", item_id=1, action="created")

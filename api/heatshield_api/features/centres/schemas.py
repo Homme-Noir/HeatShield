@@ -9,3 +9,9 @@ class CentreSchema(ma.Schema):
     area = ma.fields.String(required=True, metadata={"example": "Central"})
     capacity = ma.fields.Integer(required=True, metadata={"example": 15})
     is_open = ma.fields.Boolean(required=True)
+
+
+class CentreOpenSchema(ma.Schema):
+    """Body for closing or reopening a centre (centre-closure change request)."""
+
+    is_open = ma.fields.Boolean(required=True, metadata={"description": "false closes the centre, true reopens it."})

@@ -6,7 +6,7 @@ but are not used to reject requests.
 
 import marshmallow as ma
 
-from heatshield_api.features.bookings.models import STATUSES
+from heatshield_api.features.bookings.models import ALL_STATUSES, STATUSES
 
 
 class BookingSchema(ma.Schema):
@@ -15,7 +15,7 @@ class BookingSchema(ma.Schema):
     id = ma.fields.Integer(required=True, metadata={"example": 1})
     centre_id = ma.fields.Integer(required=True, metadata={"example": 1})
     support_request_id = ma.fields.Integer(required=True, metadata={"example": 1})
-    status = ma.fields.String(required=True, metadata={"enum": list(STATUSES), "example": "active"})
+    status = ma.fields.String(required=True, metadata={"enum": list(ALL_STATUSES), "example": "active"})
     created_by = ma.fields.String(required=True, metadata={"example": "sam"})
 
 

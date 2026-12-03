@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import func, select
 
 from heatshield_api.features import audit
-from heatshield_api.features.bookings.models import STATUSES, Booking
+from heatshield_api.features.bookings.models import ALL_STATUSES, STATUSES, Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
@@ -34,6 +34,10 @@ from heatshield_api.shared.validation import MAX_ID, positive_int, reject_unknow
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
 #: Fields a client may change. The support request is fixed once the booking exists.
 UPDATE_FIELDS = frozenset({"centre_id", "status"})
+#: Filters ``GET /bookings`` accepts as query parameters.
+LIST_FILTERS = frozenset({"centre_id", "status", "support_request_id"})
+#: The status a booking gets when its centre closes (centre-closure change request, D2).
+NEEDS_REASSIGNMENT = "needs_reassignment"
 
 
 def _existing_centre(centre_id: int) -> Centre:
@@ -175,9 +179,15 @@ def _audited(booking: Booking) -> dict[str, Any]:
 
 
 def _change_action(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
-    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated."""
+    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated.
+
+    Moving a booking flagged by a centre closure to a new centre is a reassignment, even though
+    its status changes back to active at the same time.
+    """
     status_changed = before["status"] != after["status"]
     centre_changed = before["centre_id"] != after["centre_id"]
+    if centre_changed and before["status"] == NEEDS_REASSIGNMENT and after["status"] == "active":
+        return "reassigned"
     if status_changed and not centre_changed:
         return "cancelled" if after["status"] == "cancelled" else "reactivated"
     if centre_changed and not status_changed:
@@ -190,8 +200,10 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
 
     All changes are validated before any is applied, so a refused update leaves the booking
     exactly as it was. Cancelling is always allowed, even at a closed centre, so staff can
-    release places when a centre shuts. The centre check runs only when the booking would
-    newly take a place: moving an active booking, or reactivating a cancelled one.
+    release places when a centre shuts. Moving a booking flagged by a closure to another centre
+    makes it active again there, after the usual open and capacity check. The centre check runs
+    only when the booking would newly take a place: moving an active or flagged booking, or
+    reactivating a cancelled one.
 
     Args:
         booking_id: The booking to change.
@@ -218,9 +230,12 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
         centre_id = _existing_centre(positive_int(data["centre_id"], "centre_id")).id
     status = booking.status
     if "status" in data:
+        # "needs_reassignment" is set only by closing a centre, never by hand.
         if data["status"] not in STATUSES:
             raise ValidationError(f"status must be one of: {', '.join(STATUSES)}")
         status = data["status"]
+    elif booking.status == NEEDS_REASSIGNMENT and centre_id != booking.centre_id:
+        status = "active"  # moving a flagged booking to another centre is the reassignment
 
     # An active booking staying at its own centre already holds its place, so it is not re-checked.
     takes_new_place = status == "active" and (centre_id != booking.centre_id or booking.status != "active")
@@ -236,3 +251,67 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
         audit.record(actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after)
     db.session.commit()
     return booking
+
+
+def flag_bookings_at_closed_centre(centre_id: int, *, closed_by: str) -> int:
+    """Flag every active booking at a centre that has just closed (centre-closure change request).
+
+    Each booking moves to ``"needs_reassignment"``, which stops it holding a place, and gets
+    its own audit entry. Cancelled bookings are left alone. The caller commits, so the closure
+    and the flags are saved together or not at all.
+
+    Args:
+        centre_id: The centre being closed.
+        closed_by: Username of the staff member closing it, for the audit trail.
+
+    Returns:
+        How many bookings were flagged.
+    """
+    bookings = db.session.scalars(
+        select(Booking).where(Booking.centre_id == centre_id, Booking.status == "active").order_by(Booking.id)
+    ).all()
+    for booking in bookings:
+        before = _audited(booking)
+        booking.status = NEEDS_REASSIGNMENT
+        audit.record(
+            actor=closed_by,
+            item_type="booking",
+            item_id=booking.id,
+            action="flagged_for_reassignment",
+            old=before,
+            new=_audited(booking),
+        )
+    return len(bookings)
+
+
+def _id_filter(value: str, field: str) -> int:
+    """Read a whole-number id from a query string, refusing text, zero, negatives and huge values."""
+    if not value.isdigit():
+        raise ValidationError(f"{field} must be a positive whole number")
+    return positive_int(int(value), field)
+
+
+def list_bookings(filters: Mapping[str, str]) -> list[Booking]:
+    """List bookings, oldest first, optionally filtered (used by the centre-closure screen).
+
+    Args:
+        filters: Query parameters. Any of ``centre_id``, ``status`` and ``support_request_id``.
+
+    Returns:
+        The matching bookings.
+
+    Raises:
+        ValidationError: An unknown filter, or a filter value that is not valid.
+    """
+    reject_unknown_fields(filters, LIST_FILTERS)
+    query = select(Booking).order_by(Booking.id)
+    if "centre_id" in filters:
+        query = query.where(Booking.centre_id == _id_filter(filters["centre_id"], "centre_id"))
+    if "support_request_id" in filters:
+        request_id = _id_filter(filters["support_request_id"], "support_request_id")
+        query = query.where(Booking.support_request_id == request_id)
+    if "status" in filters:
+        if filters["status"] not in ALL_STATUSES:
+            raise ValidationError(f"status must be one of: {', '.join(ALL_STATUSES)}")
+        query = query.where(Booking.status == filters["status"])
+    return list(db.session.scalars(query).all())
