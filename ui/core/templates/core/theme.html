@@ -1,0 +1,78 @@
+{# HeatShield theme, from the Claude Design mockups. Loaded after Bootstrap so it can re-colour it. #}
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap">
+<style id="hs-theme">
+  :root {
+    --hs-ink: #1C1917; --hs-muted: #57534E; --hs-line: #E7E5E4; --hs-ground: #F7F6F3;
+    --hs-heat: #C2410C; --hs-heat-dark: #9A3412; --hs-cool: #0F766E; --hs-alert: #B91C1C;
+    --bs-body-font-family: Inter, system-ui, sans-serif; --bs-body-color: var(--hs-ink);
+    --bs-body-bg: var(--hs-ground); --bs-border-color: var(--hs-line);
+    --bs-link-color: var(--hs-heat); --bs-link-hover-color: var(--hs-heat-dark);
+    --bs-link-color-rgb: 194, 65, 12; --bs-link-hover-color-rgb: 154, 52, 18;
+    --bs-primary: var(--hs-heat); --bs-primary-rgb: 194, 65, 12;
+    --bs-success: var(--hs-cool); --bs-success-rgb: 15, 118, 110;
+    --bs-danger: var(--hs-alert); --bs-danger-rgb: 185, 28, 28;
+    --bs-border-radius: .5rem;
+  }
+  body { background: var(--hs-ground); color: var(--hs-ink); }
+  h1, h2, h3, .navbar-brand { font-family: "Space Grotesk", Inter, sans-serif; font-weight: 600; }
+  h1 { font-size: 2rem; margin-bottom: 1rem; } h2 { font-size: 1.25rem; margin-top: 1.5rem; }
+
+  /* Header */
+  .hs-header { background: var(--hs-ink); }
+  .hs-header .nav-link { color: #D6D3D1; border-radius: .5rem; padding: .55rem .9rem; }
+  .hs-header .nav-link:hover { color: #fff; }
+  .hs-header .nav-link[aria-current="page"] { color: #fff; background: #3A3532; }
+
+  /* Bootstrap components in the HeatShield colours */
+  .btn-primary { --bs-btn-bg: var(--hs-heat); --bs-btn-border-color: var(--hs-heat); --bs-btn-hover-bg: var(--hs-heat-dark);
+    --bs-btn-hover-border-color: var(--hs-heat-dark); --bs-btn-active-bg: var(--hs-heat-dark); --bs-btn-disabled-bg: var(--hs-heat); }
+  .btn-success { --bs-btn-bg: var(--hs-cool); --bs-btn-border-color: var(--hs-cool); --bs-btn-hover-bg: #115E59; --bs-btn-hover-border-color: #115E59; }
+  .btn { font-weight: 600; padding: .6rem 1rem; }
+  .card { border-color: var(--hs-line); border-radius: .9rem; }
+  .text-bg-success { background: #CCFBF1 !important; color: #115E59 !important; }
+  .text-bg-danger { background: #FEE2E2 !important; color: #991B1B !important; }
+  .badge { font-weight: 500; font-size: .8125rem; border-radius: 999px; padding: .35em .75em; }
+
+  /* Pages written with plain HTML get the same look without template changes */
+  main table:not(.table) { width: 100%; border-collapse: collapse; background: #fff; border: 1px solid var(--hs-line); border-radius: .9rem; overflow: hidden; margin-bottom: 1.25rem; }
+  main table:not(.table) th { background: #FAFAF9; color: var(--hs-muted); font-size: .8125rem; font-weight: 500; text-align: left; padding: .6rem .9rem; }
+  main table:not(.table) td { padding: .75rem .9rem; border-top: 1px solid #F0EEEC; vertical-align: middle; }
+  main form:not([class]) { display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin: 0 0 1rem; }
+  main td form:not([class]) { margin: 0; }
+  main form[method="get"]:not([class]) { background: #fff; border: 1px solid var(--hs-line); border-radius: .9rem; padding: 1rem 1.1rem; }
+  main form:not([class]) > p { display: flex; flex-direction: column; gap: .3rem; margin: 0; flex: 1 1 160px; }
+  main form:not([class]) > a { align-self: center; }
+  main table + p, main h2 + p { color: var(--hs-muted); }
+  main label { font-size: .875rem; font-weight: 500; }
+  main select:not(.form-select), main input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not(.form-control), main textarea:not(.form-control) {
+    font: inherit; padding: .55rem .7rem; border: 1px solid #D6D3D1; border-radius: .5rem; background: #fff; min-height: 44px; }
+  main button:not(.btn) { font: inherit; font-weight: 600; color: #fff; background: var(--hs-heat); border: 0; border-radius: .5rem; padding: .6rem 1rem; min-height: 44px; cursor: pointer; }
+  main button:not(.btn):hover { background: var(--hs-heat-dark); }
+  .tag-closed, .tag-full { display: inline-block; border-radius: 999px; padding: .15rem .65rem; font-size: .8125rem; font-weight: 500; }
+  .tag-closed { background: #FEE2E2; color: #991B1B; } .tag-full { background: #F5F5F4; color: #44403C; }
+  .hs-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+  .hs-stat { background: #fff; border: 1px solid var(--hs-line); border-radius: .9rem; padding: 1rem 1.25rem; }
+  .hs-stat dt { font-weight: 400; font-size: .875rem; color: var(--hs-muted); }
+  .hs-stat dd { margin: .25rem 0 0; font-family: "Space Grotesk", Inter, sans-serif; font-size: 2.25rem; font-weight: 600; line-height: 1.1; }
+  .hs-stat.heat dd { color: var(--hs-heat); } .hs-stat.cool dd { color: var(--hs-cool); }
+  .hs-ai { display: inline-flex; align-items: center; gap: .35rem; background: #EDE9FE; color: #5B21B6; border-radius: 999px; padding: .2rem .7rem; font-size: .8125rem; font-weight: 600; }
+  .hs-card { background: #fff; border: 1px solid var(--hs-line); border-radius: .9rem; padding: 1.1rem 1.25rem; margin-bottom: 1.25rem; }
+  .hs-card table:not(.table) { border: 0; border-radius: 0; margin-bottom: .75rem; }
+  main fieldset { border: 1px solid var(--hs-line); border-radius: .75rem; padding: .75rem 1rem 1rem; display: flex; flex-wrap: wrap; gap: .5rem .75rem; align-items: flex-end; margin: 0 0 .75rem; }
+  main legend { float: none; width: auto; font-size: .9375rem; font-weight: 600; padding: 0 .35rem; margin: 0; }
+  tr.unavailable td { color: var(--hs-muted); }
+  .stack { display: grid; gap: .4rem; max-width: 28rem; }
+  .form-control:focus, .form-select:focus, main select:focus, main input:focus { border-color: var(--hs-heat); box-shadow: 0 0 0 .2rem rgba(194, 65, 12, .25); outline: 0; }
+  .msg { padding: .7rem 1rem; border-radius: .6rem; margin: .5rem 0; background: #F0FDFA; border: 1px solid #99F6E4; color: #115E59; }
+  .msg.error { background: #FEF2F2; border-color: #FCA5A5; color: #991B1B; }
+
+  /* Phone width: tables stack into labelled rows */
+  @media (max-width: 480px) {
+    main table:not(.table), main table:not(.table) tbody, main table:not(.table) tr, main table:not(.table) td,
+    table.table-stack, table.table-stack tbody, table.table-stack tr, table.table-stack td { display: block; }
+    main table:not(.table) thead, table.table-stack thead { display: none; }
+    main table:not(.table) tr, table.table-stack tr { border-bottom: 1px solid var(--hs-line); padding: .4rem 0; }
+    main table:not(.table) td, table.table-stack td { border: 0; padding: .15rem .75rem; }
+    main table:not(.table) td[data-label]::before, table.table-stack td[data-label]::before { content: attr(data-label) ": "; font-weight: 600; }
+  }
+</style>

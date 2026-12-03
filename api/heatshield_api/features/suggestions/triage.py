@@ -122,11 +122,15 @@ class MockTriageAdapter:
         )
 
 
+class RecordingValidationError(ValueError):
+    """A recording does not meet the expected triage format."""
+
+
 class RecordedTriageAdapter:
     """Replays AI outputs saved in a JSON file: ``[{"description": ..., "output": {...}}, ...]``.
 
     A request is matched by its exact description. Recordings are checked when the file is loaded,
-    so a bad value fails at startup rather than reaching staff. A recorded output never chooses a
+    so invalid recordings are rejected before reaching staff. A recorded output never chooses a
     centre: availability changes, so the centre always comes from current data.
     """
 
@@ -134,19 +138,43 @@ class RecordedTriageAdapter:
 
     def __init__(self, path: str | Path) -> None:
         records = json.loads(Path(path).read_text(encoding="utf-8"))
+
+        if not isinstance(records, list):
+            raise RecordingValidationError("Recordings must be a JSON list.")
+
         self._outputs: dict[str, dict[str, Any]] = {}
+
         for record in records:
-            output = record["output"]
+            if not isinstance(record, dict):
+                raise RecordingValidationError("Each recording must be an object.")
+
+            description = record.get("description")
+            output = record.get("output")
+
+            if not isinstance(description, str) or not description.strip():
+                raise RecordingValidationError("Recording requires a valid description.")
+
+            if not isinstance(output, dict):
+                raise RecordingValidationError("Recording requires an output object.")
+
             for key in self.REQUIRED:
                 if not isinstance(output.get(key), str) or not output[key].strip():
-                    raise ValueError(f"Recording for {record['description']!r} has no {key}")
+                    raise RecordingValidationError(f"Recording has an invalid {key} field.")
+
             if output["category"] not in CATEGORIES:
-                raise ValueError(f"Recording has unknown category {output['category']!r}")
+                raise RecordingValidationError("Recording has an unsupported category.")
+
             if output["priority"] not in PRIORITIES:
-                raise ValueError(f"Recording has unknown priority {output['priority']!r}")
-            if any(item not in MISSING_FIELDS for item in output.get("missing_fields", [])):
-                raise ValueError("Recording lists an unknown missing field")
-            self._outputs[record["description"]] = output
+                raise RecordingValidationError("Recording has an unsupported priority.")
+
+            missing_fields = output.get("missing_fields", [])
+
+            if not isinstance(missing_fields, list) or any(
+                not isinstance(item, str) or item not in MISSING_FIELDS for item in missing_fields
+            ):
+                raise RecordingValidationError("Recording has invalid missing fields.")
+
+            self._outputs[description] = output
 
     def triage(self, request: Mapping[str, Any], centres: Sequence[CentreOption]) -> TriageResult | None:
         output = self._outputs.get(str(request.get("description", "")))

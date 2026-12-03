@@ -55,3 +55,46 @@ class LayoutTests(TestCase):
             follow=True,
         )
         self.assertContains(resp, 'class="alert')
+
+
+class ThemeTests(TestCase):
+    """HeatShield theme from the Claude Design mockups (decisions: Tobi, 3 Dec 2026).
+
+    One theme file restyles every page; Bootstrap is kept and re-coloured; Inter and Space Grotesk
+    come from Google Fonts.
+    """
+
+    FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;600&amp;display=swap"
+
+    def staff(self):
+        user = get_user_model().objects.create_user("sam", password="x" * 12, is_staff=True)
+        self.client.force_login(user)
+
+    def test_theme_and_fonts_are_on_signed_out_pages(self):
+        body = self.client.get("/accounts/login/").content.decode()
+        self.assertIn('id="hs-theme"', body)
+        self.assertIn(f'href="{self.FONTS}"', body)
+
+    def test_theme_loads_after_bootstrap_so_it_can_recolour_it(self):
+        body = self.client.get("/accounts/login/").content.decode()
+        self.assertLess(body.index("bootstrap.min.css"), body.index('id="hs-theme"'))
+
+    @patch("centres.views.client.list_centres", return_value=[])
+    def test_header_marks_the_current_section(self, _m):
+        self.staff()
+        body = self.client.get("/").content.decode()
+        self.assertIn('href="/" aria-current="page"', body)
+        self.assertIn('href="/support-requests/">Support queue</a>', body)
+
+    @patch("centres.views.client.list_centres", return_value=[])
+    def test_support_queue_link_is_staff_only(self, _m):
+        user = get_user_model().objects.create_user("vic2", password="x" * 12)
+        self.client.force_login(user)
+        self.assertNotIn("Support queue", self.client.get("/").content.decode())
+
+    @patch("support_requests.views.client.list_support_requests", return_value=[])
+    def test_queue_page_uses_the_theme_and_marks_its_section(self, _m):
+        self.staff()
+        body = self.client.get("/support-requests/").content.decode()
+        self.assertIn('id="hs-theme"', body)
+        self.assertIn('href="/support-requests/" aria-current="page"', body)
