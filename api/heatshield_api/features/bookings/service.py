@@ -114,6 +114,19 @@ def _check_request_not_already_booked(support_request_id: int, *, excluding: int
         raise ConflictError(f"Support request already has an active booking (#{existing}); cancel it first")
 
 
+def _check_request_not_completed(support_request_id: int) -> None:
+    """Refuse a new or reactivated booking for a support request that is already completed.
+
+    A finished request needs no place. Cancelling an existing booking is still allowed.
+
+    Raises:
+        ConflictError: The support request's status is ``completed``.
+    """
+    status = db.session.scalar(select(SupportRequest.status).where(SupportRequest.id == support_request_id))
+    if status == "completed":
+        raise ConflictError("Support request is completed, so it cannot be booked")
+
+
 def get_booking(booking_id: int) -> Booking:
     """Load a booking by id.
 
@@ -148,7 +161,8 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     Raises:
         ValidationError: A field is missing, unknown, or not a positive whole number.
         NotFoundError: The centre or the support request does not exist.
-        ConflictError: The request already has an active booking, or the centre is closed or full.
+        ConflictError: The request is completed or already has an active booking, or the centre is
+            closed or full.
     """
     reject_unknown_fields(data, CREATE_FIELDS)
     centre_id = positive_int(data.get("centre_id"), "centre_id")
@@ -156,6 +170,7 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     centre = _existing_centre(centre_id)
     if db.session.get(SupportRequest, support_request_id) is None:
         raise NotFoundError("Support request not found")
+    _check_request_not_completed(support_request_id)
     _check_request_not_already_booked(support_request_id)
     _check_centre_can_take(centre)
 
@@ -234,7 +249,8 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
     Raises:
         NotFoundError: The booking or the new centre does not exist.
         ValidationError: The body is empty, has an unknown field, or has an invalid value.
-        ConflictError: Reactivating would give the request a second active booking, or the booking
+        ConflictError: Reactivating is for a completed request or would give the request a second
+            active booking, or the booking
             would take a place at a closed or full centre.
     """
     booking = get_booking(booking_id)
@@ -255,6 +271,7 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
     # An active booking staying at its own centre already holds its place, so it is not re-checked.
     takes_new_place = status == "active" and (centre_id != booking.centre_id or booking.status != "active")
     if status == "active" and booking.status != "active":
+        _check_request_not_completed(booking.support_request_id)
         _check_request_not_already_booked(booking.support_request_id, excluding=booking.id)
     if takes_new_place:
         _check_centre_can_take(_existing_centre(centre_id), excluding=booking.id)
