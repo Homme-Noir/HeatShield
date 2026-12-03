@@ -189,10 +189,20 @@ class DecisionTests(StaffTestCase):
             {},
             {"category": "made_up", "priority": "low", "centre_id": ""},
             {"category": "other", "priority": "urgent", "centre_id": ""},
-            {"category": "other", "priority": "low", "centre_id": "one"},
         ):
             resp = self.client.post(f"{URL}4/edit/", data, follow=True)
             self.assertContains(resp, "Choose a category, a priority and a centre")
+        edit.assert_not_called()
+
+    @patch("suggestions.views.client.edit")
+    def test_malformed_centre_is_rejected_without_calling_the_api(self, edit):
+        # Review of #16 (Kayode): "\u00b2" passed isdigit() but crashed int(). Decision (Tobi): a specific message.
+        for bad in ("\u00b2", "\u0663", "0", "-3", "1.5", " 1", "one", "1e3"):
+            resp = self.client.post(
+                f"{URL}4/edit/", {"category": "other", "priority": "low", "centre_id": bad}, follow=True
+            )
+            self.assertEqual(resp.status_code, 200, repr(bad))
+            self.assertContains(resp, "Not a valid centre")
         edit.assert_not_called()
 
     @patch("suggestions.views.client.reject", return_value={**SUGGESTION, "status": "rejected"})

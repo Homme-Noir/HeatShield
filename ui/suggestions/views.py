@@ -112,9 +112,13 @@ def edit(request: HttpRequest, suggestion_id: int) -> HttpResponse:
     category = request.POST.get("category", "")
     priority = request.POST.get("priority", "")
     raw_centre = request.POST.get("centre_id", "")
-    valid = category in dict(CATEGORIES) and priority in dict(PRIORITIES) and (raw_centre == "" or raw_centre.isdigit())
-    if not valid:
+    if category not in dict(CATEGORIES) or priority not in dict(PRIORITIES):
         messages.error(request, "Choose a category, a priority and a centre (or no booking).")
+        return redirect("suggestions:review")
+    # Only plain ASCII digits naming a positive id: str.isdigit() alone also accepts characters such
+    # as "\u00b2" that int() cannot convert (found in review of #16).
+    if raw_centre and not (raw_centre.isascii() and raw_centre.isdigit() and int(raw_centre) >= 1):
+        messages.error(request, "Not a valid centre. Choose one from the list, or no booking.")
         return redirect("suggestions:review")
     centre_id = int(raw_centre) if raw_centre else None
     try:
