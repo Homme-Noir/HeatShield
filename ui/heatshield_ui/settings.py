@@ -37,6 +37,7 @@ INSTALLED_APPS = [
     "accounts",
     "centres",
     "dashboard",
+    "support_requests",
 ]
 
 MIDDLEWARE = [
@@ -76,7 +77,8 @@ CSRF_COOKIE_SECURE = not DEBUG
 # trusts the proxy's X-Forwarded-Proto header (only do this if the proxy always sets or strips that header).
 ENFORCE_HTTPS = not DEBUG and not RUNNING_TESTS
 SECURE_SSL_REDIRECT = ENFORCE_HTTPS
-SECURE_HSTS_SECONDS = 3600 if ENFORCE_HTTPS else 0  # short while HTTPS is new; raise it once it is proven
+# short while HTTPS is new; raise it once it is proven
+SECURE_HSTS_SECONDS = 3600 if ENFORCE_HTTPS else 0
 if ENFORCE_HTTPS and os.environ.get("HEATSHIELD_UI_BEHIND_PROXY") == "1":
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 SECURE_CONTENT_TYPE_NOSNIFF = True

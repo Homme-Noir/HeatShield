@@ -1,0 +1,120 @@
+{% extends "core/base.html" %}
+
+{% block title %}Support requests | HeatShield{% endblock %}
+
+{% block content %}
+<h1>Support request queue</h1>
+
+<form method="get" action="{% url 'support_requests:list' %}">
+  <p>
+    <label for="q">Search requests</label>
+    <input type="search" id="q" name="q"
+           value="{{ keyword }}"
+           placeholder="Name, description or area">
+  </p>
+
+  <p>
+    <label for="category">Category</label>
+    <select id="category" name="category">
+      <option value="">All categories</option>
+      <option value="welfare_check"
+        {% if filters.category == "welfare_check" %}selected{% endif %}>
+        Welfare check
+      </option>
+      <option value="cooling_support"
+        {% if filters.category == "cooling_support" %}selected{% endif %}>
+        Cooling support
+      </option>
+      <option value="other"
+        {% if filters.category == "other" %}selected{% endif %}>
+        Other
+      </option>
+    </select>
+  </p>
+
+  <p>
+    <label for="status">Status</label>
+    <select id="status" name="status">
+      <option value="">All statuses</option>
+      <option value="pending"
+        {% if filters.status == "pending" %}selected{% endif %}>
+        Pending
+      </option>
+      <option value="in_progress"
+        {% if filters.status == "in_progress" %}selected{% endif %}>
+        In progress
+      </option>
+      <option value="completed"
+        {% if filters.status == "completed" %}selected{% endif %}>
+        Completed
+      </option>
+    </select>
+  </p>
+
+  <p>
+    <label for="priority">Priority</label>
+    <select id="priority" name="priority">
+      <option value="">All priorities</option>
+      <option value="low"
+        {% if filters.priority == "low" %}selected{% endif %}>
+        Low
+      </option>
+      <option value="medium"
+        {% if filters.priority == "medium" %}selected{% endif %}>
+        Medium
+      </option>
+      <option value="high"
+        {% if filters.priority == "high" %}selected{% endif %}>
+        High
+      </option>
+    </select>
+  </p>
+
+  <p>
+    <label for="area">Area</label>
+    <input type="text" id="area" name="area"
+           value="{{ filters.area|default:'' }}">
+  </p>
+
+  <button type="submit">Search and filter</button>
+  <a href="{% url 'support_requests:list' %}">Clear filters</a>
+</form>
+
+<h2>Search results ({{ support_requests|length }})</h2>
+
+{% if support_requests %}
+<table>
+  <thead>
+    <tr>
+      <th>ID</th>
+      <th>Requester</th>
+      <th>Area</th>
+      <th>Category</th>
+      <th>Priority</th>
+      <th>Status</th>
+      <th>Action</th>
+    </tr>
+  </thead>
+  <tbody>
+    {% for r in support_requests %}
+    <tr>
+      <td data-label="ID">{{ r.id }}</td>
+      <td data-label="Requester">{{ r.requester_name }}</td>
+      <td data-label="Area">{{ r.area }}</td>
+      <td data-label="Category">{{ r.category }}</td>
+      <td data-label="Priority">{{ r.priority }}</td>
+      <td data-label="Status">{{ r.status }}</td>
+      <td data-label="Action">
+        <a href="{% url 'support_requests:detail' r.id %}">
+          View details
+        </a>
+      </td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No matching support requests found.</p>
+{% endif %}
+
+{% endblock %}

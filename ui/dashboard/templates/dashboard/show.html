@@ -3,17 +3,12 @@
 {% block content %}
 <h1>Dashboard</h1>
 
-<h2>Support requests</h2>
-<table>
-  <thead><tr><th>Outstanding</th><th>Completed</th><th>Total</th></tr></thead>
-  <tbody>
-  <tr>
-    <td data-label="Outstanding">{{ counts.outstanding }}</td>
-    <td data-label="Completed">{{ counts.completed }}</td>
-    <td data-label="Total">{{ counts.total }}</td>
-  </tr>
-  </tbody>
-</table>
+<h2 class="visually-hidden">Support requests</h2>
+<dl class="hs-stats" aria-label="Support requests">
+  <div class="hs-stat heat"><dt>Outstanding</dt><dd>{{ counts.outstanding }}</dd></div>
+  <div class="hs-stat"><dt>Completed</dt><dd>{{ counts.completed }}</dd></div>
+  <div class="hs-stat"><dt>Total</dt><dd>{{ counts.total }}</dd></div>
+</dl>
 
 <h2>Book a place</h2>
 {% if not open_requests %}

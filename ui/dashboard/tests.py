@@ -89,6 +89,14 @@ class DashboardTests(TestCase):
         self.assertContains(resp, '<td data-label="Booked">3</td>', html=True)
         self.assertContains(resp, '<td data-label="Remaining">37</td>', html=True)
 
+    def test_counts_show_as_stat_cards(self, _availability, _counts):
+        # Claude Design mockup (decision: Tobi, 3 Dec): counts as cards, outstanding in the heat colour.
+        body = self.client.get(URL).content.decode()
+        self.assertIn('<dl class="hs-stats"', body)
+        self.assertInHTML(f'<div class="hs-stat heat"><dt>Outstanding</dt><dd>{COUNTS["outstanding"]}</dd></div>', body)
+        self.assertInHTML(f'<div class="hs-stat"><dt>Completed</dt><dd>{COUNTS["completed"]}</dd></div>', body)
+        self.assertInHTML(f'<div class="hs-stat"><dt>Total</dt><dd>{COUNTS["total"]}</dd></div>', body)
+
     def test_full_centre_is_marked_full(self, _availability, _counts):
         self.assertContains(self.client.get(URL), "Full")
 
