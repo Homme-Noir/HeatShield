@@ -10,6 +10,26 @@
   <div class="hs-stat"><dt>Total</dt><dd>{{ counts.total }}</dd></div>
 </dl>
 
+<h2>Waiting longest</h2>
+{% if waiting is None %}
+<p>Waiting times are unavailable right now.</p>
+{% elif not waiting %}
+<p>No unresolved requests.</p>
+{% else %}
+<table class="waiting">
+  <thead><tr><th>Request</th><th>Area</th><th>Waiting</th></tr></thead>
+  <tbody>
+  {% for w in waiting %}
+  <tr>
+    <td data-label="Request">#{{ w.id }} {{ w.name }}{% if w.emergency %} <span class="tag-closed">Emergency wording</span>{% endif %}</td>
+    <td data-label="Area">{{ w.area }}</td>
+    <td data-label="Waiting">{% if w.age %}{{ w.age }}{% else %}Age unknown: {{ w.note }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
 <h2>Book a place</h2>
 {% if not open_requests %}
 <p>No open requests to book.</p>

@@ -13,6 +13,11 @@ def request_counts(user: AbstractBaseUser | AnonymousUser) -> dict[str, int]:
     return api.call("GET", "/support-requests/counts", user=user)
 
 
+def request_ages(user: AbstractBaseUser | AnonymousUser) -> dict[str, Any]:
+    """Unresolved requests with their age in minutes, oldest first (US12c API)."""
+    return api.call("GET", "/support-requests/unresolved-age", user=user)
+
+
 def support_requests(user: AbstractBaseUser | AnonymousUser) -> list[dict[str, Any]]:
     return api.call("GET", "/support-requests", user=user)
 

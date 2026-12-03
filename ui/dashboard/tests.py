@@ -266,3 +266,83 @@ class ClientTests(SimpleTestCase):
         call.assert_called_once_with(
             "POST", "/bookings", user=self.user, json={"centre_id": 1, "support_request_id": 7}
         )
+
+
+AGES = {
+    "as_of": "2026-12-03T20:00:00+00:00",
+    "requests": [
+        {"id": 7, "area": "North", "category": "cooling_support", "priority": "medium", "status": "pending",
+         "emergency_flag": False, "created_at": "2026-12-03T16:40:00+00:00", "age_minutes": 200, "age_note": None},
+        {"id": 8, "area": "East", "category": "welfare_check", "priority": "high", "status": "in_progress",
+         "emergency_flag": True, "created_at": "2026-12-03T19:15:00+00:00", "age_minutes": 45, "age_note": None},
+        {"id": 10, "area": "South", "category": "other", "priority": "low", "status": "pending",
+         "emergency_flag": False, "created_at": None, "age_minutes": None, "age_note": "Creation time not recorded"},
+    ],
+}  # fmt: skip
+
+
+@patch("dashboard.views.client.request_ages", return_value=AGES)
+@patch("dashboard.views.client.request_counts", return_value=COUNTS)
+@patch("dashboard.views.client.availability", return_value=AVAILABILITY)
+class WaitingLongestTests(TestCase):
+    """US12c criterion 4 (decisions: Tobi, 3 Dec): a 'Waiting longest' panel on the dashboard, ages as
+    hours and minutes, requests with no age listed last with the reason."""
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user("sam", password="x" * 12, is_staff=True)
+
+    def setUp(self):
+        self.client.force_login(self.user)
+        patcher = patch("dashboard.views.client.support_requests", return_value=REQUESTS)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_panel_lists_unresolved_requests_oldest_first_with_names(self, *_):
+        body = self.client.get(URL).content.decode()
+        self.assertIn("Waiting longest", body)
+        self.assertLess(body.index("#7 Ada Okafor"), body.index("#8 Ben Price"))
+        self.assertLess(body.index("#8 Ben Price"), body.index("#10"))
+
+    def test_age_is_hours_and_minutes(self, *_):
+        body = self.client.get(URL).content.decode()
+        self.assertIn("3h 20m", body)
+        self.assertIn(">45m<", body)
+
+    def test_request_with_no_age_is_shown_last_with_its_reason(self, *_):
+        self.assertContains(self.client.get(URL), "Age unknown: Creation time not recorded")
+
+    def test_emergency_flag_is_marked(self, *_):
+        self.assertContains(self.client.get(URL), "Emergency wording")
+
+    def test_no_unresolved_requests_shows_the_empty_state(self, _a, _c, ages):
+        ages.return_value = {"as_of": AGES["as_of"], "requests": []}
+        self.assertContains(self.client.get(URL), "No unresolved requests")
+
+    def test_if_ages_fail_the_rest_of_the_dashboard_still_works(self, _a, _c, ages):
+        ages.side_effect = ApiError("The HeatShield API is not reachable.")
+        resp = self.client.get(URL)
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Waiting times are unavailable right now.")
+        self.assertContains(resp, "Riverside Community Hall")
+
+    def test_calls_the_age_endpoint_as_the_signed_in_user(self, _a, _c, ages):
+        self.client.get(URL)
+        self.assertEqual(ages.call_args.args[0], self.user)
+
+
+class AgeFormatTests(TestCase):
+    def test_formats(self):
+        from dashboard.views import format_age
+
+        for minutes, text in ((0, "0m"), (45, "45m"), (60, "1h 0m"), (200, "3h 20m"), (1505, "25h 5m")):
+            self.assertEqual(format_age(minutes), text)
+
+
+class AgeClientTests(TestCase):
+    @patch("dashboard.client.api.call")
+    def test_request_ages_calls_the_unresolved_age_endpoint(self, call):
+        from dashboard import client
+
+        client.request_ages("u")
+        call.assert_called_once_with("GET", "/support-requests/unresolved-age", user="u")

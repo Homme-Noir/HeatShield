@@ -1,3 +1,5 @@
+from typing import Any
+
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -21,6 +23,29 @@ def _require_staff(request: HttpRequest) -> None:
         raise PermissionDenied
 
 
+def format_age(minutes: int) -> str:
+    """Write an age in minutes as hours and minutes, e.g. 200 -> "3h 20m" (decision: Tobi, 3 Dec)."""
+    hours, mins = divmod(minutes, 60)
+    return f"{hours}h {mins}m" if hours else f"{mins}m"
+
+
+def _waiting(ages: dict[str, Any], all_requests: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Unresolved requests for the 'Waiting longest' panel (US12c), in the API's order: oldest first,
+    those with no age last. Names come from the request list, which the age endpoint doesn't return."""
+    names = {r["id"]: r.get("requester_name", "") for r in all_requests}
+    return [
+        {
+            "id": e["id"],
+            "name": names.get(e["id"], ""),
+            "area": e["area"],
+            "emergency": e.get("emergency_flag", False),
+            "age": None if e.get("age_minutes") is None else format_age(e["age_minutes"]),
+            "note": e.get("age_note"),
+        }
+        for e in ages.get("requests", [])
+    ]
+
+
 @login_required
 def show(request: HttpRequest) -> HttpResponse:
     """Availability, request counts (US07b) and the booking form (US07c)."""
@@ -31,7 +56,12 @@ def show(request: HttpRequest) -> HttpResponse:
         all_requests = client.support_requests(request.user)
     except ApiError as exc:
         return api_error_page(request, exc)
+    try:
+        waiting: list[dict[str, Any]] | None = _waiting(client.request_ages(request.user), all_requests)
+    except ApiError:
+        waiting = None  # the rest of the dashboard still works without waiting times
     context = {
+        "waiting": waiting,
         "centres": centres,
         "counts": counts,
         "open_requests": [r for r in all_requests if r["status"] in OPEN_STATUSES],
