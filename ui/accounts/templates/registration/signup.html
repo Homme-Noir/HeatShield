@@ -1,0 +1,30 @@
+{% extends "core/base.html" %}
+{% block title %}Create an account | HeatShield{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-6">
+    <div class="card shadow-sm">
+      <div class="card-body p-4">
+        <h1 class="h3 mb-1">Create an account</h1>
+        <p class="text-secondary">New accounts can view centres. Staff permissions are given separately.</p>
+        <form method="post" novalidate>
+          {% csrf_token %}
+          {% for err in form.non_field_errors %}<div class="alert alert-danger">{{ err }}</div>{% endfor %}
+          {% for field in form %}
+          <div class="mb-3">
+            <label class="form-label" for="{{ field.id_for_label }}">{{ field.label }}</label>
+            <input class="form-control{% if field.errors %} is-invalid{% endif %}" type="{% if 'password' in field.name %}password{% else %}text{% endif %}"
+                   name="{{ field.html_name }}" id="{{ field.id_for_label }}"
+                   {% if 'password' not in field.name %}value="{{ field.value|default:'' }}" autocomplete="username"{% else %}autocomplete="new-password"{% endif %} required>
+            {% for err in field.errors %}<div class="invalid-feedback">{{ err }}</div>{% endfor %}
+            {% if field.help_text %}<div class="form-text">{{ field.help_text|safe }}</div>{% endif %}
+          </div>
+          {% endfor %}
+          <button type="submit" class="btn btn-danger w-100">Create account</button>
+        </form>
+        <p class="mt-3 mb-0 text-center">Already have an account? <a href="{% url 'accounts:login' %}">Sign in</a></p>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
