@@ -13,6 +13,12 @@ lock or constraint and is planned as separate work.
 
 Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
 Every saved change is recorded in the audit trail in the same commit (US06b).
+
+Centre closure change request (Sprint 2): :func:`set_centre_open` closes or reopens a centre.
+It lives here, not in the centres slice, because closing changes bookings, and the bookings
+slice already depends on centres (the reverse import would be circular). Closing moves the
+centre's active bookings to ``needs_reassignment`` so they stop taking a place; staff list them
+with :func:`list_bookings` and move each one with :func:`update_booking`.
 """
 
 from __future__ import annotations
@@ -23,17 +29,19 @@ from typing import Any
 from sqlalchemy import func, select
 
 from heatshield_api.features import audit
-from heatshield_api.features.bookings.models import STATUSES, Booking
+from heatshield_api.features.bookings.models import CLIENT_STATUSES, STATUSES, Booking
 from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import ConflictError, NotFoundError, ValidationError
-from heatshield_api.shared.validation import MAX_ID, positive_int, reject_unknown_fields
+from heatshield_api.shared.validation import MAX_ID, int_param, positive_int, reject_unknown_fields
 
 #: Fields a client may send when creating a booking. Status is always set by the server.
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
 #: Fields a client may change. The support request is fixed once the booking exists.
 UPDATE_FIELDS = frozenset({"centre_id", "status"})
+#: Fields a client may send when opening or closing a centre.
+CENTRE_FIELDS = frozenset({"is_open"})
 
 
 def _existing_centre(centre_id: int) -> Centre:
@@ -175,9 +183,14 @@ def _audited(booking: Booking) -> dict[str, Any]:
 
 
 def _change_action(before: Mapping[str, Any], after: Mapping[str, Any]) -> str:
-    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated."""
+    """Name a booking change for the audit trail: cancelled, reactivated, reassigned or updated.
+
+    A flagged booking (``needs_reassignment``) made active again counts as reassigned.
+    """
     status_changed = before["status"] != after["status"]
     centre_changed = before["centre_id"] != after["centre_id"]
+    if before["status"] == "needs_reassignment" and after["status"] == "active":
+        return "reassigned"
     if status_changed and not centre_changed:
         return "cancelled" if after["status"] == "cancelled" else "reactivated"
     if centre_changed and not status_changed:
@@ -218,9 +231,13 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
         centre_id = _existing_centre(positive_int(data["centre_id"], "centre_id")).id
     status = booking.status
     if "status" in data:
-        if data["status"] not in STATUSES:
-            raise ValidationError(f"status must be one of: {', '.join(STATUSES)}")
+        # needs_reassignment is set only by closing a centre, never by hand.
+        if data["status"] not in CLIENT_STATUSES:
+            raise ValidationError(f"status must be one of: {', '.join(CLIENT_STATUSES)}")
         status = data["status"]
+    elif booking.status == "needs_reassignment" and "centre_id" in data:
+        # Moving a flagged booking to a centre is how staff reassign it, so it becomes active.
+        status = "active"
 
     # An active booking staying at its own centre already holds its place, so it is not re-checked.
     takes_new_place = status == "active" and (centre_id != booking.centre_id or booking.status != "active")
@@ -236,3 +253,84 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
         audit.record(actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after)
     db.session.commit()
     return booking
+
+
+def list_bookings(centre_id: str | None, status: str | None) -> list[Booking]:
+    """List bookings, oldest first, optionally only one centre's and/or one status.
+
+    Args:
+        centre_id: The raw ``centre_id`` query value, or ``None`` for every centre.
+        status: The raw ``status`` query value, or ``None`` for every status.
+
+    Returns:
+        The matching bookings, ordered by id.
+
+    Raises:
+        ValidationError: ``centre_id`` is not a whole number from 1, or ``status`` is unknown.
+    """
+    query = select(Booking).order_by(Booking.id)
+    if centre_id is not None:
+        query = query.where(Booking.centre_id == int_param(centre_id, "centre_id", default=0, low=1, high=MAX_ID))
+    if status is not None:
+        if status not in STATUSES:
+            raise ValidationError(f"status must be one of: {', '.join(STATUSES)}")
+        query = query.where(Booking.status == status)
+    return list(db.session.scalars(query))
+
+
+def set_centre_open(centre_id: int, data: Mapping[str, Any], *, changed_by: str) -> Centre:
+    """Close or reopen a centre (centre closure change request).
+
+    Closing flags every active booking at the centre as ``needs_reassignment``, so those people
+    no longer hold a place there and staff can find and move them. Reopening only reopens the
+    centre: flagged bookings stay flagged, because the people may already have been told to go
+    elsewhere. Sending the value the centre already has changes and records nothing.
+
+    The centre change, each flagged booking and their audit entries are saved in one commit.
+
+    Args:
+        centre_id: The centre to change.
+        data: The request body. Must be exactly ``{"is_open": true}`` or ``{"is_open": false}``.
+        changed_by: Username of the staff member, for the audit trail.
+
+    Returns:
+        The centre after the change.
+
+    Raises:
+        NotFoundError: No centre has this id.
+        ValidationError: ``is_open`` is missing or not true/false, or another field was sent.
+    """
+    if not 1 <= centre_id <= MAX_ID:
+        raise NotFoundError("Centre not found")
+    centre = _existing_centre(centre_id)
+    reject_unknown_fields(data, CENTRE_FIELDS)
+    is_open = data.get("is_open")
+    if not isinstance(is_open, bool):
+        raise ValidationError("is_open must be true or false")
+    if is_open == centre.is_open:
+        return centre
+
+    centre.is_open = is_open
+    audit.record(
+        actor=changed_by,
+        item_type="centre",
+        item_id=centre.id,
+        action="reopened" if is_open else "closed",
+        old={"is_open": not is_open},
+        new={"is_open": is_open},
+    )
+    if not is_open:
+        active = select(Booking).where(Booking.centre_id == centre.id, Booking.status == "active").order_by(Booking.id)
+        for booking in db.session.scalars(active):
+            before = _audited(booking)
+            booking.status = "needs_reassignment"
+            audit.record(
+                actor=changed_by,
+                item_type="booking",
+                item_id=booking.id,
+                action="flagged_for_reassignment",
+                old=before,
+                new=_audited(booking),
+            )
+    db.session.commit()
+    return centre
