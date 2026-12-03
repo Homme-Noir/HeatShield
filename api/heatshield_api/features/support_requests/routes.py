@@ -13,6 +13,7 @@ from flask import current_app, request
 from flask_smorest import Blueprint
 
 from heatshield_api.features import audit
+from heatshield_api.features.support_requests.age import UNRESOLVED_STATUSES, unresolved_ages
 from heatshield_api.features.support_requests.emergency import EmergencyProtocol
 from heatshield_api.features.support_requests.models import SupportRequest
 from heatshield_api.features.support_requests.schemas import (
@@ -23,7 +24,9 @@ from heatshield_api.features.support_requests.schemas import (
     SupportRequestCreateSchema,
     SupportRequestSchema,
     SupportRequestUpdateSchema,
+    UnresolvedAgeSchema,
 )
+from heatshield_api.shared.clock import utc_now
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
@@ -80,6 +83,7 @@ def create_blueprint() -> Blueprint:
             status="pending",
             category=category,
             priority=priority,
+            created_at=utc_now(),  # US12c: one clock for creation times and ages
         )
 
         db.session.add(support_request)
@@ -155,6 +159,23 @@ def create_blueprint() -> Blueprint:
             query = query.where(SupportRequest.emergency_flag == (emergency == "true"))
 
         return [record.to_dict() for record in db.session.scalars(query).all()]
+
+    @bp.get("/support-requests/unresolved-age")
+    @bp.doc(
+        summary="List unresolved requests with their age, oldest first (US12c)",
+        description="Unresolved means pending or in progress. Age is whole minutes since the request was created, "
+        "rounded down. Requests with no recorded or a future creation time get no age and a reason, and come last.",
+        security=AUTH_REQUIRED,
+    )
+    @bp.response(200, UnresolvedAgeSchema)
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @require_actor(staff=True)
+    def list_unresolved_request_ages() -> dict[str, Any]:
+        now = utc_now()
+        query = db.select(SupportRequest).where(SupportRequest.status.in_(UNRESOLVED_STATUSES))
+        records = list(db.session.scalars(query).all())
+        return {"as_of": now.isoformat(), "requests": unresolved_ages(records, now)}
 
     @bp.get("/support-requests/<int:request_id>")
     @bp.doc(summary="Get one support request", security=AUTH_REQUIRED)
