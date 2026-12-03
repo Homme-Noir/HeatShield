@@ -32,7 +32,8 @@ def _centre_options() -> list[CentreOption]:
     """Every centre, with whether it can take a booking right now (open and not full)."""
     centres = db.session.scalars(select(Centre).order_by(Centre.name)).all()
     return [
-        CentreOption(id=c.id, area=c.area, can_book=c.is_open and active_bookings_at(c.id) < c.capacity)
+        CentreOption(id=c.id, area=c.area,
+                     can_book=c.is_open and active_bookings_at(c.id) < c.capacity)
         for c in centres
     ]
 
@@ -58,19 +59,25 @@ def create_suggestion(
         NotFoundError: The support request does not exist.
     """
     reject_unknown_fields(data, CREATE_FIELDS)
-    request_id = positive_int(data.get("support_request_id"), "support_request_id")
+    request_id = positive_int(
+        data.get("support_request_id"), "support_request_id")
     support_request = db.session.get(SupportRequest, request_id)
     if support_request is None:
         raise NotFoundError("Support request not found")
 
     centres = _centre_options()
-    request_data = {"area": support_request.area, "description": support_request.description}
+    request_data = {"area": support_request.area,
+                    "description": support_request.description}
     result = None
     for adapter in adapters:
         try:
             result = adapter.triage(request_data, centres)
-        except TimeoutError:
-            logger.warning("Triage adapter timed out; trying fallback.")
+
+        except OSError as error:
+            logger.warning(
+                "Triage adapter failed (%s); trying fallback.",
+                type(error).__name__
+            )
             continue
 
         if result is not None:
@@ -125,5 +132,6 @@ def list_suggestions(*, status: str | None = None, support_request_id: int | Non
     if status is not None:
         query = query.where(Suggestion.status == status)
     if support_request_id is not None:
-        query = query.where(Suggestion.support_request_id == support_request_id)
+        query = query.where(
+            Suggestion.support_request_id == support_request_id)
     return list(db.session.scalars(query))
