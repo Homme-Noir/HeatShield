@@ -31,7 +31,7 @@ from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import NotFoundError, ValidationError
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
-from heatshield_api.shared.validation import require_text
+from heatshield_api.shared.validation import MAX_ID, require_text
 
 
 def _emergency_protocol() -> EmergencyProtocol:
@@ -185,7 +185,7 @@ def create_blueprint() -> Blueprint:
     @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
     @require_actor(staff=True)
     def get_support_request(request_id: int) -> dict[str, Any]:
-        record = db.session.get(SupportRequest, request_id)
+        record = _find(request_id)
 
         if record is None:
             raise NotFoundError("Support request not found")
@@ -205,7 +205,7 @@ def create_blueprint() -> Blueprint:
     @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
     @require_actor(staff=True)
     def update_support_request(request_id: int) -> dict[str, Any]:
-        record = db.session.get(SupportRequest, request_id)
+        record = _find(request_id)
 
         if record is None:
             raise NotFoundError("Support request not found")
@@ -287,7 +287,7 @@ def create_blueprint() -> Blueprint:
     @bp.alt_response(404, schema=ApiErrorSchema, description="No support request has this id")
     @require_actor(staff=True)
     def get_support_request_escalation(request_id: int) -> dict[str, Any]:
-        record = db.session.get(SupportRequest, request_id)
+        record = _find(request_id)
 
         if record is None:
             raise NotFoundError("Support request not found")
@@ -301,3 +301,14 @@ def create_blueprint() -> Blueprint:
         }
 
     return bp
+
+
+def _find(request_id: int) -> SupportRequest | None:
+    """Load a support request by id, or ``None``.
+
+    An id outside the range the database can store cannot exist, so it is treated as not found
+    instead of being passed to the database, where it would raise OverflowError (a 500).
+    """
+    if not 1 <= request_id <= MAX_ID:
+        return None
+    return db.session.get(SupportRequest, request_id)

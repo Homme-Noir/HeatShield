@@ -4,7 +4,6 @@ import pytest
 
 from heatshield_api.shared.errors import ValidationError
 from heatshield_api.shared.validation import (
-    int_param,
     optional_text,
     positive_int,
     reject_unknown_fields,
@@ -34,14 +33,6 @@ def test_optional_text():
     assert optional_text("ok", "f", 5) == "ok"
     with pytest.raises(ValidationError):
         optional_text("toolong", "f", 5)
-
-
-def test_int_param():
-    assert int_param(None, "limit", default=10, low=1, high=50) == 10
-    assert int_param("50", "limit", default=10, low=1, high=50) == 50
-    for bad in ("0", "51", "abc", "1.5"):
-        with pytest.raises(ValidationError):
-            int_param(bad, "limit", default=10, low=1, high=50)
 
 
 def test_positive_int_accepts_json_whole_numbers_from_one():

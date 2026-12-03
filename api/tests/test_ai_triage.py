@@ -79,7 +79,7 @@ def test_full_or_closed_centres_are_never_suggested(client, staff, old_mill, cha
 
 
 def test_suggested_values_are_ones_the_support_request_endpoint_accepts(client, staff):
-    """Guards against the triage drifting from US05a's category and priority lists."""
+    """Every category and priority the triage can suggest is accepted by the support-request endpoint."""
     for category in CATEGORIES:
         for priority in PRIORITIES:
             response = create_request(client, staff, category=category, priority=priority)

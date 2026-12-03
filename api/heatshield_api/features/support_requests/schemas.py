@@ -6,10 +6,11 @@ schemas describe the bodies for ``/docs`` but are not used to reject requests.
 
 import marshmallow as ma
 
+from heatshield_api.shared.vocabulary import CATEGORIES, PRIORITIES
+
 STATUSES = ("pending", "in_progress", "completed")
-#: Added by US05a. The routes validate against these same tuples.
-CATEGORIES = ("welfare_check", "cooling_support", "other")
-PRIORITIES = ("low", "medium", "high")
+#: Added by US05a, with CATEGORIES and PRIORITIES. The routes validate against these same tuples.
+__all__ = ["CATEGORIES", "PRIORITIES", "STATUSES"]
 
 
 class SupportRequestSchema(ma.Schema):
