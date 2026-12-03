@@ -61,8 +61,7 @@ def _adapters() -> list[TriageAdapter]:
 
 def create_blueprint() -> Blueprint:
     """Build the blueprint with ``POST /suggestions``, ``GET /suggestions`` and ``GET /suggestions/<id>``."""
-    bp = Blueprint("suggestions", __name__,
-                   description="AI triage suggestions and staff decisions")
+    bp = Blueprint("suggestions", __name__, description="AI triage suggestions and staff decisions")
 
     @bp.post("/suggestions")
     @bp.doc(summary="Triage a request and store a pending suggestion", security=AUTH_REQUIRED)
@@ -74,8 +73,7 @@ def create_blueprint() -> Blueprint:
     @require_actor(staff=True)
     def create_suggestion() -> ResponseReturnValue:
         """Triage a request and store a pending suggestion. Responds 201."""
-        suggestion = service.create_suggestion(
-            json_object(), created_by=current_actor().username, adapters=_adapters())
+        suggestion = service.create_suggestion(json_object(), created_by=current_actor().username, adapters=_adapters())
         return jsonify(suggestion.to_dict()), 201
 
     @bp.get("/suggestions")
@@ -91,11 +89,9 @@ def create_blueprint() -> Blueprint:
         request_id = None
         if raw_request_id is not None:
             if not raw_request_id.isdigit() or int(raw_request_id) < 1:
-                raise ValidationError(
-                    "support_request_id must be a positive whole number")
+                raise ValidationError("support_request_id must be a positive whole number")
             request_id = int(raw_request_id)
-        suggestions = service.list_suggestions(
-            status=request.args.get("status"), support_request_id=request_id)
+        suggestions = service.list_suggestions(status=request.args.get("status"), support_request_id=request_id)
         return jsonify([s.to_dict() for s in suggestions])
 
     @bp.get("/suggestions/<int:suggestion_id>")

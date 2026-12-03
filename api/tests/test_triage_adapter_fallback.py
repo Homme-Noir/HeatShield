@@ -15,9 +15,7 @@ def capture_triage_logs(client, caplog, monkeypatch):
 
     loggers = [
         client.application.logger,
-        logging.getLogger(
-            "heatshield_api.features.suggestions.service"
-        ),
+        logging.getLogger("heatshield_api.features.suggestions.service"),
     ]
 
     for logger in loggers:
@@ -196,9 +194,7 @@ def test_nested_missing_fields_falls_back_to_mock(client, staff, tmp_path, monke
     assert suggestion["status"] == "pending"
 
 
-def test_adapter_connection_error_falls_back_to_mock(
-    client, staff, monkeypatch
-):
+def test_adapter_connection_error_falls_back_to_mock(client, staff, monkeypatch):
     """An adapter connection failure must not prevent triage."""
 
     class FailingAdapter:
@@ -220,8 +216,7 @@ def test_adapter_connection_error_falls_back_to_mock(
     assert suggestion["status"] == "pending"
 
 
-def test_invalid_recording_logs_failure_reason(
-        client, staff, tmp_path, monkeypatch, capture_triage_logs):
+def test_invalid_recording_logs_failure_reason(client, staff, tmp_path, monkeypatch, capture_triage_logs):
     """Invalid recordings must produce a diagnostic warning."""
 
     path = tmp_path / "invalid_recordings.json"
@@ -244,8 +239,7 @@ def test_invalid_recording_logs_failure_reason(
     assert "using mock adapter" in capture_triage_logs.text
 
 
-def test_adapter_os_error_falls_back_to_mock(
-        client, staff, monkeypatch, capture_triage_logs):
+def test_adapter_os_error_falls_back_to_mock(client, staff, monkeypatch, capture_triage_logs):
     """An adapter OS error must not prevent triage."""
 
     class FailingAdapter:
