@@ -69,6 +69,12 @@ class StaffTestCase(TestCase):
 @patch("suggestions.views.client.support_requests", return_value=REQUESTS)
 @patch("suggestions.views.client.pending_suggestions", return_value=[SUGGESTION])
 class ReviewPageTests(StaffTestCase):
+    def test_each_suggestion_is_a_card_with_the_ai_badge(self, *_):
+        # Claude Design mockup (decision: Tobi, 3 Dec): card layout and a visible AI badge.
+        body = self.client.get(URL).content.decode()
+        self.assertIn('<section class="suggestion hs-card"', body)
+        self.assertIn('<span class="hs-ai"><strong>AI-generated, not confirmed.</strong></span>', body)
+
     def test_shows_pending_suggestion_labelled_as_ai_and_unconfirmed(self, *_):
         resp = self.client.get(URL)
         self.assertContains(resp, "Suggestion #4 for request #7")

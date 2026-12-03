@@ -24,11 +24,14 @@
   </style>
 </head>
 <body>
-  <nav>
+    <nav>
     <strong>HeatShield</strong>
     {% if user.is_authenticated %}
       <a href="{% url 'centres:list' %}">Cooling centres</a>
       {% if user.is_staff %}<a href="{% url 'suggestions:review' %}">AI suggestions</a>{% endif %}
+      {% if user.is_staff %}
+        <a href="{% url 'support_requests:list' %}">Support requests</a>
+      {% endif %}
       <span class="who">{{ user.get_username }} ({% if user.is_staff %}staff{% else %}non-staff{% endif %})</span>
       <form method="post" action="{% url 'accounts:logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
     {% else %}

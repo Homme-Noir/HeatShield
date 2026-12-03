@@ -21,9 +21,9 @@
 
 <h2>Waiting for review ({{ rows|length }})</h2>
 {% for row in rows %}
-<section class="suggestion" aria-labelledby="s{{ row.s.id }}">
+<section class="suggestion hs-card" aria-labelledby="s{{ row.s.id }}">
   <h3 id="s{{ row.s.id }}">Suggestion #{{ row.s.id }} for request #{{ row.s.support_request_id }}</h3>
-  <p><strong>AI-generated, not confirmed.</strong> Source: {{ row.s.source_label }}</p>
+  <p><span class="hs-ai"><strong>AI-generated, not confirmed.</strong></span> Source: {{ row.s.source_label }}</p>
   {% if row.request %}
   <p>Request: {{ row.request.requester_name }} ({{ row.request.area }}). {{ row.request.description }}</p>
   {% endif %}

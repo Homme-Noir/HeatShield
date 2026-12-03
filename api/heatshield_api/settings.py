@@ -28,6 +28,8 @@ class Settings:
     #: Optional JSON file of recorded AI triage outputs (US08a). Empty means the mock adapter only.
     triage_recordings: str = ""
     docs_enabled: bool = False
+    #: JSON file of emergency terms and simulated protocol steps (US10e). Empty means the shipped default.
+    emergency_protocol: str = ""
 
     @property
     def is_development(self) -> bool:
@@ -47,6 +49,7 @@ class Settings:
             env=env.get("HEATSHIELD_ENV", "production"),
             triage_recordings=env.get("HEATSHIELD_TRIAGE_RECORDINGS", ""),
             docs_enabled=env.get("HEATSHIELD_API_DOCS", "") == "1",
+            emergency_protocol=env.get("HEATSHIELD_EMERGENCY_PROTOCOL", ""),
         )
 
     def validated(self) -> Settings:
