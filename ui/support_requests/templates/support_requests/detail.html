@@ -1,0 +1,35 @@
+{% extends "core/base.html" %}
+
+{% block title %}Request details | HeatShield{% endblock %}
+
+{% block content %}
+
+<h1>Support request #{{ support_request.id }}</h1>
+
+<dl>
+  <dt><strong>Requester name</strong></dt>
+  <dd>{{ support_request.requester_name }}</dd>
+
+  <dt><strong>Area</strong></dt>
+  <dd>{{ support_request.area }}</dd>
+
+  <dt><strong>Description</strong></dt>
+  <dd>{{ support_request.description|linebreaksbr }}</dd>
+
+  <dt><strong>Category</strong></dt>
+  <dd>{{ support_request.category }}</dd>
+
+  <dt><strong>Priority</strong></dt>
+  <dd>{{ support_request.priority }}</dd>
+
+  <dt><strong>Status</strong></dt>
+  <dd>{{ support_request.status }}</dd>
+</dl>
+
+<p>
+  <a href="{% url 'support_requests:list' %}">
+    Back to support queue
+  </a>
+</p>
+
+{% endblock %}
