@@ -10,7 +10,7 @@ used for capacity tests) and Station Road Chapel (closed).
 """
 
 import pytest
-from booking_helpers import book, booking_count, centre_id, set_centre_open
+from booking_helpers import book, booking_count, centre_id, new_support_request, set_centre_open
 
 # Fixtures (shared helpers and centre fixtures live in booking_helpers.py and conftest.py)
 
@@ -178,8 +178,9 @@ def test_booking_endpoints_need_authentication(client, booking):
 
 
 def test_booking_at_full_centre_is_409_and_not_saved(app, client, staff, old_mill, support_request_id):
-    assert book(client, staff, old_mill, support_request_id).status_code == 201
-    assert book(client, staff, old_mill, support_request_id).status_code == 201
+    # Each place is taken by a different request: one request may hold only one active booking.
+    assert book(client, staff, old_mill, new_support_request(client, staff)).status_code == 201
+    assert book(client, staff, old_mill, new_support_request(client, staff)).status_code == 201
     before = booking_count(app)
 
     response = book(client, staff, old_mill, support_request_id)
@@ -198,16 +199,16 @@ def test_booking_at_closed_centre_is_409_and_not_saved(app, client, staff, chape
 
 
 def test_cancelled_booking_frees_its_place(client, staff, old_mill, support_request_id):
-    first = book(client, staff, old_mill, support_request_id).get_json()
-    book(client, staff, old_mill, support_request_id)
+    first = book(client, staff, old_mill, new_support_request(client, staff)).get_json()
+    book(client, staff, old_mill, new_support_request(client, staff))
     client.patch(f"/bookings/{first['id']}", json={"status": "cancelled"}, headers=staff)
 
     assert book(client, staff, old_mill, support_request_id).status_code == 201
 
 
 def test_move_booking_to_full_centre_is_409_and_booking_unchanged(client, staff, booking, old_mill, support_request_id):
-    book(client, staff, old_mill, support_request_id)
-    book(client, staff, old_mill, support_request_id)
+    book(client, staff, old_mill, new_support_request(client, staff))
+    book(client, staff, old_mill, new_support_request(client, staff))
 
     response = client.patch(f"/bookings/{booking['id']}", json={"centre_id": old_mill}, headers=staff)
 
@@ -226,7 +227,7 @@ def test_move_booking_to_closed_centre_is_409_and_booking_unchanged(client, staf
 
 def test_booking_does_not_count_against_its_own_centre(client, staff, old_mill, support_request_id):
     first = book(client, staff, old_mill, support_request_id).get_json()
-    book(client, staff, old_mill, support_request_id)
+    book(client, staff, old_mill, new_support_request(client, staff))
 
     response = client.patch(f"/bookings/{first['id']}", json={"centre_id": old_mill, "status": "active"}, headers=staff)
 
@@ -235,9 +236,9 @@ def test_booking_does_not_count_against_its_own_centre(client, staff, old_mill, 
 
 def test_reactivating_booking_at_full_centre_is_409(client, staff, old_mill, support_request_id):
     first = book(client, staff, old_mill, support_request_id).get_json()
-    book(client, staff, old_mill, support_request_id)
+    book(client, staff, old_mill, new_support_request(client, staff))
     client.patch(f"/bookings/{first['id']}", json={"status": "cancelled"}, headers=staff)
-    book(client, staff, old_mill, support_request_id)
+    book(client, staff, old_mill, new_support_request(client, staff))
 
     response = client.patch(f"/bookings/{first['id']}", json={"status": "active"}, headers=staff)
 
