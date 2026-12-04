@@ -23,8 +23,8 @@ from heatshield_api.features.bookings.schemas import (
     BookingCreateSchema,
     BookingSchema,
     BookingUpdateSchema,
-    CentreAvailabilitySchema,
     CentreOpenSchema,
+    CentreAvailabilitySchema,
 )
 from heatshield_api.features.centres import CentreSchema
 from heatshield_api.shared.http import json_object
