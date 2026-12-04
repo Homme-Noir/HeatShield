@@ -21,7 +21,7 @@ class LoginTests(TestCase):
 
     def test_wrong_password_stays_on_page(self):
         resp = self.client.post("/accounts/login/", {"username": "sam", "password": "nope"})
-        self.assertContains(resp, "didn't match")
+        self.assertContains(resp, "didn't match", status_code=401)  # US06a: rejected sign-in answers 401
         self.assertNotIn("_auth_user_id", self.client.session)
 
     def test_login_ignores_offsite_next(self):
