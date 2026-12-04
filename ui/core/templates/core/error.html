@@ -1,5 +1,7 @@
 {% extends "core/base.html" %}
 {% block content %}
-<h1>Something went wrong</h1>
-<p>{{ message }}</p>
+<div class="alert alert-danger" role="alert">
+  <h1 class="h4 alert-heading">Something went wrong</h1>
+  <p class="mb-0">{{ message }}</p>
+</div>
 {% endblock %}
