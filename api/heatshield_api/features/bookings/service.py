@@ -7,9 +7,11 @@ The central rule is that an active booking needs an open centre with a free plac
 that makes a booking take a place (creating it, moving it to another centre, or reactivating a
 cancelled one) goes through :func:`_check_centre_can_take`, so the rule cannot be bypassed.
 
-Known limitation: the capacity check and the save are separate steps. Two requests for the last
-place arriving at the same moment could both pass the check. Preventing that needs a database
-lock or constraint and is planned as separate work.
+Concurrency (US10f): the checks here read the database and then save, so two requests arriving at
+the same moment could both pass them. The database therefore enforces the same rules itself, while
+it holds the write lock: triggers refuse an active booking at a full or closed centre, and a unique
+index allows one live booking per support request. :func:`_saving` turns such a refusal into the
+same 409 error as the checks, and rolls back any failed save so nothing is left half-saved.
 
 Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
 Every saved change is recorded in the audit trail in the same commit (US06b).
@@ -23,10 +25,12 @@ with :func:`list_bookings` and move each one with :func:`update_booking`.
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
 from typing import Any
 
 from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
 
 from heatshield_api.features import audit
 from heatshield_api.features.bookings.models import CLIENT_STATUSES, STATUSES, Booking
@@ -42,6 +46,42 @@ CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
 UPDATE_FIELDS = frozenset({"centre_id", "status"})
 #: Fields a client may send when opening or closing a centre.
 CENTRE_FIELDS = frozenset({"is_open"})
+
+
+#: Messages the database triggers raise (migration 9b3f1d6c2a47), and the errors they become.
+_DATABASE_REFUSALS = {
+    "centre_closed": "Centre is closed",
+    "centre_full": "Centre is full",
+    "ux_bookings_one_live_per_request": "Support request already has a booking",
+    "bookings.support_request_id": "Support request already has a booking",
+}
+
+
+@contextmanager
+def _saving() -> Iterator[None]:
+    """Run a change and commit it, or undo all of it (US10f).
+
+    Any error rolls the session back, so a booking, its audit entry and any other change in the
+    block are saved together or not at all. A refusal from the database's own rules becomes the
+    same ConflictError (409) that the service checks raise.
+
+    Raises:
+        ConflictError: The database refused the change because the centre is full or closed, or
+            the support request already has a live booking.
+    """
+    try:
+        yield
+        db.session.commit()
+    except IntegrityError as error:
+        db.session.rollback()
+        reason = str(error.orig)
+        for marker, message in _DATABASE_REFUSALS.items():
+            if marker in reason:
+                raise ConflictError(message) from error
+        raise
+    except BaseException:
+        db.session.rollback()
+        raise
 
 
 def _existing_centre(centre_id: int) -> Centre:
@@ -141,10 +181,10 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     booking = Booking(
         centre_id=centre_id, support_request_id=support_request_id, status="active", created_by=created_by
     )
-    db.session.add(booking)
-    db.session.flush()  # assigns booking.id for the audit entry
-    audit.record(actor=created_by, item_type="booking", item_id=booking.id, action="created", new=_audited(booking))
-    db.session.commit()
+    with _saving():
+        db.session.add(booking)
+        db.session.flush()  # assigns booking.id for the audit entry; the database rules run here
+        audit.record(actor=created_by, item_type="booking", item_id=booking.id, action="created", new=_audited(booking))
     return booking
 
 
@@ -244,14 +284,16 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
     if takes_new_place:
         _check_centre_can_take(_existing_centre(centre_id), excluding=booking.id)
 
-    before = _audited(booking)
-    booking.centre_id = centre_id
-    booking.status = status
-    after = _audited(booking)
-    if after != before:  # an update that changes nothing is not a change worth auditing
-        action = _change_action(before, after)
-        audit.record(actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after)
-    db.session.commit()
+    with _saving():
+        before = _audited(booking)
+        booking.centre_id = centre_id
+        booking.status = status
+        after = _audited(booking)
+        if after != before:  # an update that changes nothing is not a change worth auditing
+            action = _change_action(before, after)
+            audit.record(
+                actor=changed_by, item_type="booking", item_id=booking.id, action=action, old=before, new=after
+            )
     return booking
 
 
@@ -310,27 +352,27 @@ def set_centre_open(centre_id: int, data: Mapping[str, Any], *, changed_by: str)
     if is_open == centre.is_open:
         return centre
 
-    centre.is_open = is_open
-    audit.record(
-        actor=changed_by,
-        item_type="centre",
-        item_id=centre.id,
-        action="reopened" if is_open else "closed",
-        old={"is_open": not is_open},
-        new={"is_open": is_open},
-    )
-    if not is_open:
-        active = select(Booking).where(Booking.centre_id == centre.id, Booking.status == "active").order_by(Booking.id)
-        for booking in db.session.scalars(active):
-            before = _audited(booking)
-            booking.status = "needs_reassignment"
-            audit.record(
-                actor=changed_by,
-                item_type="booking",
-                item_id=booking.id,
-                action="flagged_for_reassignment",
-                old=before,
-                new=_audited(booking),
-            )
-    db.session.commit()
+    with _saving():
+        centre.is_open = is_open
+        audit.record(
+            actor=changed_by,
+            item_type="centre",
+            item_id=centre.id,
+            action="reopened" if is_open else "closed",
+            old={"is_open": not is_open},
+            new={"is_open": is_open},
+        )
+        if not is_open:
+            active = select(Booking).where(Booking.centre_id == centre.id, Booking.status == "active")
+            for booking in db.session.scalars(active.order_by(Booking.id)):
+                before = _audited(booking)
+                booking.status = "needs_reassignment"
+                audit.record(
+                    actor=changed_by,
+                    item_type="booking",
+                    item_id=booking.id,
+                    action="flagged_for_reassignment",
+                    old=before,
+                    new=_audited(booking),
+                )
     return centre

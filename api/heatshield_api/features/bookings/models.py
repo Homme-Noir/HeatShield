@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import Any, Final
 
-from sqlalchemy import CheckConstraint, ForeignKey, String
+from sqlalchemy import CheckConstraint, ForeignKey, Index, String, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from heatshield_api.shared.db import db
@@ -38,6 +38,15 @@ class Booking(db.Model):  # type: ignore[name-defined,misc]
     __tablename__ = "bookings"
     __table_args__ = (
         CheckConstraint("status IN ('active', 'cancelled', 'needs_reassignment')", name="ck_bookings_status"),
+        # US10f: one live (not cancelled) booking per support request, enforced by the database so two
+        # requests at the same moment cannot both pass the service check. Capacity and closed centres
+        # are enforced by triggers created in migration 9b3f1d6c2a47 (triggers cannot be declared here).
+        Index(
+            "ux_bookings_one_live_per_request",
+            "support_request_id",
+            unique=True,
+            sqlite_where=text("status != 'cancelled'"),
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
