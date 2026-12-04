@@ -29,7 +29,6 @@ class BookingCreateSchema(ma.Schema):
 class BookingUpdateSchema(ma.Schema):
     """Body for changing a booking. Send at least one field."""
 
-<<<<<<< HEAD
     centre_id = ma.fields.Integer(
         metadata={
             "minimum": 1,
@@ -43,9 +42,6 @@ class CentreOpenSchema(ma.Schema):
     """Body for closing or reopening a centre."""
 
     is_open = ma.fields.Boolean(required=True, metadata={"example": False})
-=======
-    centre_id = ma.fields.Integer(metadata={"minimum": 1, "description": "Move the booking to this centre."})
-    status = ma.fields.String(metadata={"enum": list(STATUSES)})
 
 
 class CentreAvailabilitySchema(ma.Schema):
@@ -59,4 +55,3 @@ class CentreAvailabilitySchema(ma.Schema):
     booked = ma.fields.Integer(required=True, metadata={"description": "Active bookings", "example": 12})
     remaining = ma.fields.Integer(required=True, metadata={"description": "Never below 0", "example": 28})
     can_book = ma.fields.Boolean(required=True, metadata={"description": "Open and has a free place"})
->>>>>>> origin/feature/us07c-dashboard-actions
