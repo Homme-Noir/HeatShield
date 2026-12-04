@@ -63,18 +63,19 @@ def create_blueprint() -> Blueprint:
     @bp.get("/bookings")
     @bp.doc(
         summary="List bookings",
-        description="Oldest first. Filter with ?centre_id=<id> and/or ?status=<status>, for example "
-        "?centre_id=3&status=needs_reassignment to find who must be moved after a closure.",
+        description="Oldest first. Filter with ?centre_id=<id>, ?status=<status> and/or "
+        "?support_request_id=<id>, for example ?centre_id=3&status=needs_reassignment to find who "
+        "must be moved after a closure.",
         security=AUTH_REQUIRED,
     )
     @bp.response(200, BookingSchema(many=True))
-    @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid centre_id or unknown status")
+    @bp.alt_response(400, schema=ApiErrorSchema, description="Unknown filter, invalid id or unknown status")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @require_actor(staff=True)
     def list_bookings() -> list[dict[str, Any]]:
         """Return the matching bookings."""
-        found = service.list_bookings(request.args.get("centre_id"), request.args.get("status"))
+        found = service.list_bookings(request.args.to_dict())
         return [booking.to_dict() for booking in found]
 
     @bp.get("/bookings/<int:booking_id>")
@@ -120,6 +121,7 @@ def create_blueprint() -> Blueprint:
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @bp.alt_response(404, schema=ApiErrorSchema, description="Centre not found")
+    @bp.alt_response(409, schema=ApiErrorSchema, description="Centre is already closed, or already open")
     @require_actor(staff=True)
     def set_centre_open(centre_id: int) -> dict[str, Any]:
         """Open or close a centre. Responds 200 with the centre."""

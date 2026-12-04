@@ -34,7 +34,7 @@ from heatshield_api.features.centres import Centre
 from heatshield_api.features.support_requests import SupportRequest
 from heatshield_api.shared.db import db
 from heatshield_api.shared.errors import ConflictError, NotFoundError, ValidationError
-from heatshield_api.shared.validation import MAX_ID, int_param, positive_int, reject_unknown_fields
+from heatshield_api.shared.validation import MAX_ID, positive_int, reject_unknown_fields
 
 #: Fields a client may send when creating a booking. Status is always set by the server.
 CREATE_FIELDS = frozenset({"centre_id", "support_request_id"})
@@ -255,22 +255,38 @@ def update_booking(booking_id: int, data: Mapping[str, Any], *, changed_by: str)
     return booking
 
 
-def list_bookings(centre_id: str | None, status: str | None) -> list[Booking]:
-    """List bookings, oldest first, optionally only one centre's and/or one status.
+#: Filters ``GET /bookings`` accepts as query parameters.
+LIST_FILTERS = frozenset({"centre_id", "status", "support_request_id"})
+
+
+def _id_filter(value: str, field: str) -> int:
+    """Read a whole-number id from a query string, refusing text, zero, negatives and huge values."""
+    if not value.isdigit():
+        raise ValidationError(f"{field} must be a positive whole number")
+    return positive_int(int(value), field)
+
+
+def list_bookings(filters: Mapping[str, str]) -> list[Booking]:
+    """List bookings, oldest first, optionally filtered by centre, status and support request.
 
     Args:
-        centre_id: The raw ``centre_id`` query value, or ``None`` for every centre.
-        status: The raw ``status`` query value, or ``None`` for every status.
+        filters: The query parameters. Any of ``centre_id``, ``status`` and ``support_request_id``.
 
     Returns:
         The matching bookings, ordered by id.
 
     Raises:
-        ValidationError: ``centre_id`` is not a whole number from 1, or ``status`` is unknown.
+        ValidationError: An unknown filter, an id that is not a whole number from 1, or an
+            unknown status.
     """
+    reject_unknown_fields(filters, LIST_FILTERS)
     query = select(Booking).order_by(Booking.id)
-    if centre_id is not None:
-        query = query.where(Booking.centre_id == int_param(centre_id, "centre_id", default=0, low=1, high=MAX_ID))
+    if "centre_id" in filters:
+        query = query.where(Booking.centre_id == _id_filter(filters["centre_id"], "centre_id"))
+    if "support_request_id" in filters:
+        request_id = _id_filter(filters["support_request_id"], "support_request_id")
+        query = query.where(Booking.support_request_id == request_id)
+    status = filters.get("status")
     if status is not None:
         if status not in STATUSES:
             raise ValidationError(f"status must be one of: {', '.join(STATUSES)}")
@@ -284,7 +300,8 @@ def set_centre_open(centre_id: int, data: Mapping[str, Any], *, changed_by: str)
     Closing flags every active booking at the centre as ``needs_reassignment``, so those people
     no longer hold a place there and staff can find and move them. Reopening only reopens the
     centre: flagged bookings stay flagged, because the people may already have been told to go
-    elsewhere. Sending the value the centre already has changes and records nothing.
+    elsewhere. Closing a closed centre, or reopening an open one, is refused (decision D9), so
+    the screen can tell staff it had already happened.
 
     The centre change, each flagged booking and their audit entries are saved in one commit.
 
@@ -299,6 +316,7 @@ def set_centre_open(centre_id: int, data: Mapping[str, Any], *, changed_by: str)
     Raises:
         NotFoundError: No centre has this id.
         ValidationError: ``is_open`` is missing or not true/false, or another field was sent.
+        ConflictError: The centre is already closed (or already open). Nothing is changed.
     """
     if not 1 <= centre_id <= MAX_ID:
         raise NotFoundError("Centre not found")
@@ -308,7 +326,7 @@ def set_centre_open(centre_id: int, data: Mapping[str, Any], *, changed_by: str)
     if not isinstance(is_open, bool):
         raise ValidationError("is_open must be true or false")
     if is_open == centre.is_open:
-        return centre
+        raise ConflictError("Centre is already open" if is_open else "Centre is already closed")
 
     centre.is_open = is_open
     audit.record(
