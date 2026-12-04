@@ -1,14 +1,14 @@
 """US13b add live AI suggestion provenance.
 
 Revision ID: a13b20261203
-Revises: c7e169ca1f6d
+Revises: 41807dfdfe56
 """
 
 import sqlalchemy as sa
 from alembic import op
 
 revision = "a13b20261203"
-down_revision = "c7e169ca1f6d"
+down_revision = "41807dfdfe56"
 branch_labels = None
 depends_on = None
 
