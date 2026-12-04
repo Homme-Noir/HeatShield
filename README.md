@@ -57,6 +57,8 @@ Empty slice folders mark where the stories go: `features/support_requests` (US04
 | `GET /health`   | anyone         | liveness check, `{"status": "ok"}`                        |
 | `GET /openapi.json`, `GET /docs` | anyone (development, or `HEATSHIELD_API_DOCS=1`) | OpenAPI description and Swagger UI |
 | `GET /centres`  | signed-in user | list centres: `id`, `name`, `area`, `capacity`, `is_open` |
+| `GET /availability` | staff | each centre plus `booked`, `remaining`, `can_book` (US07b) |
+| `GET /support-requests/counts` | staff | `outstanding`, `completed`, `total` (US07b) |
 
 The description is built from the code (flask-smorest), so it lists every documented route with its
 schemas, status codes and required headers. Open `http://127.0.0.1:5000/docs` while the API runs in

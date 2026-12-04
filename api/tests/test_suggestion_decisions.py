@@ -82,7 +82,8 @@ def test_approval_is_added_to_the_audit_trail(client, staff):
     assert approval["actor"] == "sam"
     assert approval["new_value"]["category"] == suggestion["category"]
     request_trail = trail(client, staff, "support_request", suggestion["support_request_id"])
-    assert [e["action"] for e in request_trail] == ["confirmed_from_suggestion"]
+    # Approval books a place, and booking a pending request moves it to in_progress (US07c).
+    assert [e["action"] for e in request_trail] == ["confirmed_from_suggestion", "status_changed"]
     assert request_trail[0]["old_value"] == {"category": "other", "priority": "medium"}
 
 
