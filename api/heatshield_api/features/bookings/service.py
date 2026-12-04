@@ -103,6 +103,7 @@ def _check_centre_can_take(centre: Centre, *, excluding: int | None = None) -> N
         raise ConflictError("Centre is full")
 
 
+<<<<<<< HEAD
 def _check_request_not_already_booked(support_request_id: int, *, excluding: int | None = None) -> None:
     """Make sure a support request has no other active booking.
 
@@ -142,8 +143,7 @@ def _check_request_not_completed(support_request_id: int) -> None:
     status = db.session.scalar(select(SupportRequest.status).where(SupportRequest.id == support_request_id))
     if status == "completed":
         raise ConflictError("Support request is completed, so it cannot be booked")
-
-
+=======
 def centre_availability() -> list[dict[str, Any]]:
     """List every centre with its booked and remaining places and whether it can take a booking.
 
@@ -173,6 +173,7 @@ def centre_availability() -> list[dict[str, Any]]:
             {**centre.to_dict(), "booked": booked, "remaining": remaining, "can_book": centre.is_open and remaining > 0}
         )
     return rows
+>>>>>>> origin/feature/us07c-dashboard-actions
 
 
 def get_booking(booking_id: int) -> Booking:

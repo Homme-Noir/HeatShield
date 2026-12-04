@@ -7,8 +7,13 @@ Each route lists those error statuses with ``alt_response`` so they appear in ``
 
 Every route requires a signed-in staff member because bookings are operational records.
 
-Implements user story US04b, the centre closure change request (Sprint 2), and
-``GET /availability`` for US07b.
+<<<<<<< HEAD
+Implements user story US04b, plus the centre closure change request (Sprint 2):
+``PATCH /centres/<id>`` and ``GET /bookings``. The closure endpoint sits in this blueprint
+because closing a centre changes its bookings (see ``service.set_centre_open``).
+=======
+Implements user story US04b, plus ``GET /availability`` for US07b.
+>>>>>>> origin/feature/us07c-dashboard-actions
 """
 
 from __future__ import annotations
@@ -23,10 +28,14 @@ from heatshield_api.features.bookings.schemas import (
     BookingCreateSchema,
     BookingSchema,
     BookingUpdateSchema,
+<<<<<<< HEAD
     CentreOpenSchema,
-    CentreAvailabilitySchema,
 )
 from heatshield_api.features.centres import CentreSchema
+=======
+    CentreAvailabilitySchema,
+)
+>>>>>>> origin/feature/us07c-dashboard-actions
 from heatshield_api.shared.http import json_object
 from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
@@ -41,8 +50,14 @@ def create_blueprint() -> Blueprint:
     """Build the blueprint holding the booking endpoints.
 
     Returns:
-        A blueprint with booking, availability, and centre closure endpoints, to register with
+<<<<<<< HEAD
+        A blueprint with ``POST /bookings``, ``GET /bookings``, ``GET /bookings/<id>``,
+        ``PATCH /bookings/<id>`` and ``PATCH /centres/<id>``, to register with
         ``api.register_blueprint``.
+=======
+        A blueprint with ``POST /bookings``, ``GET /bookings/<id>``, ``PATCH /bookings/<id>``
+        and ``GET /availability``, to register with ``api.register_blueprint``.
+>>>>>>> origin/feature/us07c-dashboard-actions
     """
     bp = Blueprint("bookings", __name__, description="Cooling-space bookings")
 
@@ -105,6 +120,7 @@ def create_blueprint() -> Blueprint:
         """Change a booking's centre and/or status. Responds 200 with the updated booking."""
         return service.update_booking(booking_id, json_object(), changed_by=current_actor().username).to_dict()
 
+<<<<<<< HEAD
     @bp.patch("/centres/<int:centre_id>")
     @bp.doc(
         summary="Close or reopen a cooling centre",
@@ -123,7 +139,7 @@ def create_blueprint() -> Blueprint:
     def set_centre_open(centre_id: int) -> dict[str, Any]:
         """Open or close a centre. Responds 200 with the centre."""
         return service.set_centre_open(centre_id, json_object(), changed_by=current_actor().username).to_dict()
-
+=======
     @bp.get("/availability")
     @bp.doc(
         summary="Cooling-space availability (US07b)",
@@ -138,5 +154,6 @@ def create_blueprint() -> Blueprint:
     def list_availability() -> list[dict[str, Any]]:
         """Return each centre's capacity, booked and remaining places, and whether it can be booked."""
         return service.centre_availability()
+>>>>>>> origin/feature/us07c-dashboard-actions
 
     return bp

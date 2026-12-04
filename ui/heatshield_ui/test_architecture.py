@@ -6,7 +6,7 @@ from pathlib import Path
 from django.test import SimpleTestCase
 
 UI = Path(__file__).resolve().parent.parent
-APPS = ("accounts", "centres", "dashboard", "suggestions", "support_requests")
+APPS = ("accounts", "centres", "dashboard", "support_requests")
 OURS = ("core", *APPS)
 
 
