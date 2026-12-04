@@ -21,6 +21,7 @@ STATUSES: Final = ("pending", "approved", "edited", "rejected")
 SOURCE_LABELS: Final = {
     "authored_fixture": "Authored fixture (mock adapter, not real AI output)",
     "recorded_ai_output": "Recorded AI output",
+    "live_ai_output": "Live AI output (Groq)",
 }
 
 
@@ -34,7 +35,10 @@ class Suggestion(db.Model):  # type: ignore[name-defined,misc]
     __tablename__ = "suggestions"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'approved', 'edited', 'rejected')", name="ck_suggestions_status"),
-        CheckConstraint("provenance IN ('authored_fixture', 'recorded_ai_output')", name="ck_suggestions_provenance"),
+        CheckConstraint(
+            "provenance IN ('authored_fixture', 'recorded_ai_output', 'live_ai_output')",
+            name="ck_suggestions_provenance",
+        ),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
