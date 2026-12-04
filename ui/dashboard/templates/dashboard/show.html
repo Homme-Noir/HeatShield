@@ -1,0 +1,95 @@
+{% extends "core/base.html" %}
+{% block title %}Dashboard | HeatShield{% endblock %}
+{% block content %}
+<h1>Dashboard</h1>
+
+<h2 class="visually-hidden">Support requests</h2>
+<dl class="hs-stats" aria-label="Support requests">
+  <div class="hs-stat heat"><dt>Outstanding</dt><dd>{{ counts.outstanding }}</dd></div>
+  <div class="hs-stat"><dt>Completed</dt><dd>{{ counts.completed }}</dd></div>
+  <div class="hs-stat"><dt>Total</dt><dd>{{ counts.total }}</dd></div>
+</dl>
+
+<h2>Waiting longest</h2>
+{% if waiting is None %}
+<p>Waiting times are unavailable right now.</p>
+{% elif not waiting %}
+<p>No unresolved requests.</p>
+{% else %}
+<table class="waiting">
+  <thead><tr><th>Request</th><th>Area</th><th>Waiting</th></tr></thead>
+  <tbody>
+  {% for w in waiting %}
+  <tr>
+    <td data-label="Request">#{{ w.id }} {{ w.name }}{% if w.emergency %} <span class="tag-closed">Emergency wording</span>{% endif %}</td>
+    <td data-label="Area">{{ w.area }}</td>
+    <td data-label="Waiting">{% if w.age %}{{ w.age }}{% else %}Age unknown: {{ w.note }}{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<h2>Book a place</h2>
+{% if not open_requests %}
+<p>No open requests to book.</p>
+{% elif not bookable_centres %}
+<p>No centre has places left.</p>
+{% else %}
+<form method="post" action="{% url 'dashboard:create_booking' %}" class="stack">
+  {% csrf_token %}
+  <label for="support_request_id">Request</label>
+  <select id="support_request_id" name="support_request_id" required>
+    {% for r in open_requests %}<option value="{{ r.id }}">#{{ r.id }} {{ r.requester_name }} ({{ r.area }}, {{ r.status }})</option>
+    {% endfor %}
+  </select>
+  <label for="centre_id">Cooling centre</label>
+  <select id="centre_id" name="centre_id" required>
+    {% for c in bookable_centres %}<option value="{{ c.id }}">{{ c.name }} ({{ c.remaining }} left)</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Book place</button>
+</form>
+{% endif %}
+
+<h2>Change a request's status</h2>
+{% if not all_requests %}
+<p>No requests to update.</p>
+{% else %}
+<form method="post" action="{% url 'dashboard:update_status' %}" class="stack">
+  {% csrf_token %}
+  <label for="status_request_id">Request</label>
+  <select id="status_request_id" name="support_request_id" required>
+    {% for r in all_requests %}<option value="{{ r.id }}">#{{ r.id }} {{ r.requester_name }} ({{ r.area }}, {{ r.status }})</option>
+    {% endfor %}
+  </select>
+  <label for="status">New status</label>
+  <select id="status" name="status" required>
+    {% for value, label in status_choices %}<option value="{{ value }}">{{ label }}</option>
+    {% endfor %}
+  </select>
+  <button type="submit">Update status</button>
+</form>
+{% endif %}
+
+<h2>Cooling centre availability</h2>
+{% if centres %}
+<table>
+  <thead><tr><th>Name</th><th>Area</th><th>Capacity</th><th>Booked</th><th>Remaining</th><th>Status</th></tr></thead>
+  <tbody>
+  {% for c in centres %}
+  <tr{% if not c.can_book %} class="unavailable"{% endif %}>
+    <td data-label="Name">{{ c.name }}</td>
+    <td data-label="Area">{{ c.area }}</td>
+    <td data-label="Capacity">{{ c.capacity }}</td>
+    <td data-label="Booked">{{ c.booked }}</td>
+    <td data-label="Remaining">{{ c.remaining }}</td>
+    <td data-label="Status">{% if not c.is_open %}<span class="tag-closed">Closed</span>{% elif not c.can_book %}<span class="tag-full">Full</span>{% else %}Open{% endif %}</td>
+  </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<p>No centres yet. Run <code>python heatshield_execute.py seed</code> to load the fictional ones.</p>
+{% endif %}
+{% endblock %}

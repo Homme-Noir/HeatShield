@@ -10,6 +10,7 @@ from heatshield_api.features.bookings.routes import create_blueprint
 from heatshield_api.features.bookings.service import (
     active_bookings_at,
     book_approved_allocation,
+    centre_availability,
     create_booking,
     get_booking,
     list_bookings,
@@ -21,6 +22,7 @@ __all__ = [
     "Booking",
     "active_bookings_at",
     "book_approved_allocation",
+    "centre_availability",
     "create_blueprint",
     "create_booking",
     "get_booking",
