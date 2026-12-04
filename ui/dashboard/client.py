@@ -22,6 +22,10 @@ def support_requests(user: AbstractBaseUser | AnonymousUser) -> list[dict[str, A
     return api.call("GET", "/support-requests", user=user)
 
 
+def update_status(user: AbstractBaseUser | AnonymousUser, *, request_id: int, status: str) -> dict[str, Any]:
+    return api.call("PATCH", f"/support-requests/{request_id}", user=user, json={"status": status})
+
+
 def create_booking(
     user: AbstractBaseUser | AnonymousUser, *, centre_id: int, support_request_id: int
 ) -> dict[str, Any]:

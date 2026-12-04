@@ -15,6 +15,9 @@ from dashboard import client
 OPEN_STATUSES = ("pending", "in_progress")
 #: API refusals that are the user's to fix, so they are shown as a message on the dashboard.
 REFUSALS = (400, 404, 409)
+#: Statuses staff can set from the dashboard (US07c criterion 2), with their labels. All three,
+#: so a completed request can be reopened; the API still validates every change.
+STATUS_CHOICES = (("pending", "Pending"), ("in_progress", "In progress"), ("completed", "Completed"))
 
 
 def _require_staff(request: HttpRequest) -> None:
@@ -48,7 +51,7 @@ def _waiting(ages: dict[str, Any], all_requests: list[dict[str, Any]]) -> list[d
 
 @login_required
 def show(request: HttpRequest) -> HttpResponse:
-    """Availability, request counts (US07b) and the booking form (US07c)."""
+    """Availability, request counts (US07b) and the booking and status forms (US07c)."""
     _require_staff(request)
     try:
         centres = client.availability(request.user)
@@ -66,6 +69,8 @@ def show(request: HttpRequest) -> HttpResponse:
         "counts": counts,
         "open_requests": [r for r in all_requests if r["status"] in OPEN_STATUSES],
         "bookable_centres": [c for c in centres if c["can_book"]],
+        "all_requests": all_requests,
+        "status_choices": STATUS_CHOICES,
     }
     return render(request, "dashboard/show.html", context)
 
@@ -89,4 +94,28 @@ def create_booking(request: HttpRequest) -> HttpResponse:
             return redirect("dashboard:show")
         return api_error_page(request, exc)
     messages.success(request, "Booking saved.")
+    return redirect("dashboard:show")
+
+
+@login_required
+@require_POST
+def update_status(request: HttpRequest) -> HttpResponse:
+    """Change a request's status, then return to the dashboard (US07c criterion 2)."""
+    _require_staff(request)
+    status = request.POST.get("status", "")
+    try:
+        request_id = int(request.POST["support_request_id"])
+    except (KeyError, ValueError):
+        request_id = None
+    if request_id is None or status not in dict(STATUS_CHOICES):
+        messages.error(request, "Choose a request and a status.")
+        return redirect("dashboard:show")
+    try:
+        client.update_status(request.user, request_id=request_id, status=status)
+    except ApiError as exc:
+        if exc.status in REFUSALS:
+            messages.error(request, f"Status not saved: {exc}")
+            return redirect("dashboard:show")
+        return api_error_page(request, exc)
+    messages.success(request, "Status updated.")
     return redirect("dashboard:show")

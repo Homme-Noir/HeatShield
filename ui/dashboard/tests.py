@@ -5,7 +5,6 @@ centres tests do) and checks what the page shows. The API tests in ``api/tests``
 numbers themselves are right; these prove the page displays them and marks full or closed centres.
 """
 
-from unittest import skip
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -146,11 +145,17 @@ class BookingFormTests(TestCase):
     def setUp(self):
         self.client.force_login(self.user)
 
-    def test_form_offers_only_open_requests(self, _requests, _availability, _counts):
+    def booking_form(self):
+        """Just the booking form, since the status form on the same page lists every request."""
         body = self.client.get(URL).content.decode()
-        self.assertIn('<option value="7">', body)
-        self.assertIn('<option value="8">', body)
-        self.assertNotIn('<option value="9">', body)
+        start = body.index('action="/dashboard/bookings/"')
+        return body[body.rindex("<form", 0, start) : body.index("</form>", start)]
+
+    def test_form_offers_only_open_requests(self, _requests, _availability, _counts):
+        form = self.booking_form()
+        self.assertIn('<option value="7">', form)
+        self.assertIn('<option value="8">', form)
+        self.assertNotIn('<option value="9">', form)
 
     def test_form_offers_only_centres_that_can_take_a_booking(self, _requests, _availability, _counts):
         body = self.client.get(URL).content.decode()
@@ -165,7 +170,7 @@ class BookingFormTests(TestCase):
         requests.return_value = [REQUESTS[2]]
         resp = self.client.get(URL)
         self.assertContains(resp, "No open requests to book.")
-        self.assertNotContains(resp, 'name="support_request_id"')
+        self.assertNotContains(resp, 'action="/dashboard/bookings/"')
 
     def test_no_bookable_centre_hides_the_form(self, _requests, availability, _counts):
         availability.return_value = AVAILABILITY[1:]
@@ -209,17 +214,92 @@ class BookingFormTests(TestCase):
         self.assertRedirects(resp, f"/accounts/login/?next={self.BOOK_URL}", fetch_redirect_response=False)
 
 
+@patch("dashboard.views.client.request_counts", return_value=COUNTS)
+@patch("dashboard.views.client.availability", return_value=AVAILABILITY)
+@patch("dashboard.views.client.support_requests", return_value=REQUESTS)
 class StatusFormTests(TestCase):
-    """US07c criterion 2 (Kayode): change a request's status from the dashboard."""
+    """US07c criteria 2 and 3: change a request's status from the dashboard, also at phone width.
 
-    @skip("US07c criterion 2: Kayode's part. Remove this line and write the test, then the form.")
-    def test_changing_status_saves_it_and_shows_it(self):
-        # Suggested shape, mirroring BookingFormTests:
-        #   POST /dashboard/requests/<id>/status/ with {"status": "completed"}
-        #   -> client.update_status(user, request_id=<id>, status="completed") is called
-        #   -> redirect to /dashboard/ with a "Status updated." message
-        #   An invalid status or an ApiError shows a message and changes nothing.
-        raise NotImplementedError
+    One form, like the booking form: pick a request and a status. Every request is listed,
+    completed ones too, so staff can reopen one; the API decides what is allowed.
+    """
+
+    STATUS_URL = "/dashboard/status/"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.user = get_user_model().objects.create_user("sam", password="x" * 12, is_staff=True)
+
+    def setUp(self):
+        self.client.force_login(self.user)
+
+    def status_form(self):
+        body = self.client.get(URL).content.decode()
+        start = body.index('action="/dashboard/status/"')
+        return body[body.rindex("<form", 0, start) : body.index("</form>", start)]
+
+    def test_form_lists_every_request_including_completed(self, _requests, _availability, _counts):
+        form = self.status_form()
+        for request_id in (7, 8, 9):
+            self.assertIn(f'<option value="{request_id}">', form)
+        self.assertIn("(West, completed)", form)
+
+    def test_form_offers_the_three_statuses(self, _requests, _availability, _counts):
+        form = self.status_form()
+        for value, label in (("pending", "Pending"), ("in_progress", "In progress"), ("completed", "Completed")):
+            self.assertIn(f'<option value="{value}">{label}</option>', form)
+
+    def test_form_is_protected_against_csrf_and_stacks_at_phone_width(self, _requests, _availability, _counts):
+        form = self.status_form()
+        self.assertIn("csrfmiddlewaretoken", form)
+        self.assertIn('class="stack"', form)  # same one-column layout as the booking form (criterion 3)
+
+    def test_no_requests_hides_the_form(self, requests, _availability, _counts):
+        requests.return_value = []
+        resp = self.client.get(URL)
+        self.assertContains(resp, "No requests to update.")
+        self.assertNotContains(resp, 'action="/dashboard/status/"')
+
+    @patch("dashboard.views.client.update_status", return_value={"id": 9, "status": "in_progress"})
+    def test_changing_status_saves_it_and_confirms(self, update, _requests, _availability, _counts):
+        resp = self.client.post(self.STATUS_URL, {"support_request_id": "9", "status": "in_progress"}, follow=True)
+        self.assertRedirects(resp, URL)
+        update.assert_called_once_with(self.user, request_id=9, status="in_progress")
+        self.assertContains(resp, "Status updated.")
+
+    @patch("dashboard.views.client.update_status", side_effect=ApiError("Support request not found", 404))
+    def test_refused_change_shows_the_api_reason(self, _update, _requests, _availability, _counts):
+        resp = self.client.post(self.STATUS_URL, {"support_request_id": "99", "status": "completed"}, follow=True)
+        self.assertRedirects(resp, URL)
+        self.assertContains(resp, "Status not saved: Support request not found")
+
+    @patch("dashboard.views.client.update_status", side_effect=ApiError("Service unavailable", 503))
+    def test_api_down_shows_the_error_page(self, _update, _requests, _availability, _counts):
+        resp = self.client.post(self.STATUS_URL, {"support_request_id": "7", "status": "completed"})
+        self.assertEqual(resp.status_code, 503)
+
+    @patch("dashboard.views.client.update_status")
+    def test_missing_or_invalid_choice_is_rejected_without_calling_the_api(
+        self, update, _requests, _availability, _counts
+    ):
+        bad = (
+            {},
+            {"support_request_id": "7"},
+            {"support_request_id": "seven", "status": "completed"},
+            {"support_request_id": "7", "status": "approved"},
+        )
+        for data in bad:
+            resp = self.client.post(self.STATUS_URL, data, follow=True)
+            self.assertContains(resp, "Choose a request and a status.")
+        update.assert_not_called()
+
+    def test_get_is_not_allowed(self, _requests, _availability, _counts):
+        self.assertEqual(self.client.get(self.STATUS_URL).status_code, 405)
+
+    def test_anonymous_is_sent_to_login(self, _requests, _availability, _counts):
+        self.client.logout()
+        resp = self.client.post(self.STATUS_URL, {"support_request_id": "7", "status": "completed"})
+        self.assertRedirects(resp, f"/accounts/login/?next={self.STATUS_URL}", fetch_redirect_response=False)
 
 
 class StaffOnlyTests(TestCase):
@@ -235,6 +315,9 @@ class StaffOnlyTests(TestCase):
         self.assertEqual(self.client.get(URL).status_code, 403)
         self.assertEqual(
             self.client.post("/dashboard/bookings/", {"support_request_id": "7", "centre_id": "1"}).status_code, 403
+        )
+        self.assertEqual(
+            self.client.post("/dashboard/status/", {"support_request_id": "7", "status": "completed"}).status_code, 403
         )
         self.assertEqual(api_client.mock_calls, [])
 
@@ -266,6 +349,11 @@ class ClientTests(SimpleTestCase):
         call.assert_called_once_with(
             "POST", "/bookings", user=self.user, json={"centre_id": 1, "support_request_id": 7}
         )
+
+    @patch("dashboard.client.api.call", return_value={"id": 7, "status": "completed"})
+    def test_update_status_patches_the_request(self, call):
+        self.assertEqual(client.update_status(self.user, request_id=7, status="completed")["status"], "completed")
+        call.assert_called_once_with("PATCH", "/support-requests/7", user=self.user, json={"status": "completed"})
 
 
 AGES = {
