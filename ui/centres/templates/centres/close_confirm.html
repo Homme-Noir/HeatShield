@@ -1,0 +1,11 @@
+{% extends "core/base.html" %}
+{% block title %}Close {{ centre.name }} | HeatShield{% endblock %}
+{% block content %}
+<h1>Close {{ centre.name }}?</h1>
+<p>{{ centre.booked }} active booking{{ centre.booked|pluralize }} will be flagged for reassignment.
+Reopening the centre later will not undo this: each flagged booking still needs a decision.</p>
+<form method="post" action="{% url 'centres:close' centre.id %}">{% csrf_token %}
+  <button type="submit">Close centre</button>
+  <a href="{% url 'centres:detail' centre.id %}">Keep it open</a>
+</form>
+{% endblock %}

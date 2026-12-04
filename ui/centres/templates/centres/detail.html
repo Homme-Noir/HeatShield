@@ -1,0 +1,47 @@
+{% extends "core/base.html" %}
+{% block title %}{{ centre.name }} | HeatShield{% endblock %}
+{% block content %}
+<p><a href="{% url 'centres:list' %}">All centres</a></p>
+<h1>{{ centre.name }}</h1>
+<p>{{ centre.area }} · capacity {{ centre.capacity }} ·
+  {% if centre.is_open %}Open{% else %}<span class="tag-closed">Closed</span>{% endif %}</p>
+{% if user.is_staff %}
+  {% if centre.is_open %}
+    <p><a href="{% url 'centres:close' centre.id %}">Close this centre</a></p>
+  {% else %}
+    <form method="post" action="{% url 'centres:reopen' centre.id %}">{% csrf_token %}<button type="submit">Reopen this centre</button></form>
+  {% endif %}
+
+  <h2>Bookings needing reassignment</h2>
+  {% if flagged %}
+  <table>
+    <thead><tr><th>Booking</th><th>Support request</th><th>Move to</th><th>Or</th></tr></thead>
+    <tbody>
+    {% for b in flagged %}
+    <tr>
+      <td data-label="Booking">Booking #{{ b.id }}</td>
+      <td data-label="Support request">#{{ b.support_request_id }}</td>
+      <td data-label="Move to">
+        {% if targets %}
+        <form method="post" action="{% url 'centres:reassign' centre.id b.id %}">{% csrf_token %}
+          <label for="to-{{ b.id }}" class="visually-hidden">Move booking #{{ b.id }} to</label>
+          <select id="to-{{ b.id }}" name="centre_id" required>
+            <option value="">Choose a centre</option>
+            {% for t in targets %}<option value="{{ t.id }}">{{ t.name }} ({{ t.remaining }} left)</option>{% endfor %}
+          </select>
+          <button type="submit">Move</button>
+        </form>
+        {% else %}No open centre has room.{% endif %}
+      </td>
+      <td data-label="Or">
+        <form method="post" action="{% url 'centres:cancel' centre.id b.id %}">{% csrf_token %}<button type="submit">Cancel booking</button></form>
+      </td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p>No bookings need reassignment.</p>
+  {% endif %}
+{% endif %}
+{% endblock %}
