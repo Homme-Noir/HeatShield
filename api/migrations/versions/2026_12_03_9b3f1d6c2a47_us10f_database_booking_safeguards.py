@@ -1,6 +1,4 @@
 """US10f: database safeguards so simultaneous bookings cannot overbook.
-IWEGBU STEPHEN
-STUDENT ID: 2528167
 
 Revision ID: 9b3f1d6c2a47
 Revises: 5e2a9c4b7d10
