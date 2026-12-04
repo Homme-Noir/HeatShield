@@ -7,9 +7,8 @@ Each route lists those error statuses with ``alt_response`` so they appear in ``
 
 Every route requires a signed-in staff member because bookings are operational records.
 
-Implements user story US04b, plus the centre closure change request (Sprint 2):
-``PATCH /centres/<id>`` and ``GET /bookings``. The closure endpoint sits in this blueprint
-because closing a centre changes its bookings (see ``service.set_centre_open``).
+Implements user story US04b, the centre closure change request (Sprint 2), and
+``GET /availability`` for US07b.
 """
 
 from __future__ import annotations
@@ -24,6 +23,7 @@ from heatshield_api.features.bookings.schemas import (
     BookingCreateSchema,
     BookingSchema,
     BookingUpdateSchema,
+    CentreAvailabilitySchema,
     CentreOpenSchema,
 )
 from heatshield_api.features.centres import CentreSchema
@@ -41,8 +41,7 @@ def create_blueprint() -> Blueprint:
     """Build the blueprint holding the booking endpoints.
 
     Returns:
-        A blueprint with ``POST /bookings``, ``GET /bookings``, ``GET /bookings/<id>``,
-        ``PATCH /bookings/<id>`` and ``PATCH /centres/<id>``, to register with
+        A blueprint with booking, availability, and centre closure endpoints, to register with
         ``api.register_blueprint``.
     """
     bp = Blueprint("bookings", __name__, description="Cooling-space bookings")
@@ -124,5 +123,20 @@ def create_blueprint() -> Blueprint:
     def set_centre_open(centre_id: int) -> dict[str, Any]:
         """Open or close a centre. Responds 200 with the centre."""
         return service.set_centre_open(centre_id, json_object(), changed_by=current_actor().username).to_dict()
+
+    @bp.get("/availability")
+    @bp.doc(
+        summary="Cooling-space availability (US07b)",
+        description="Every centre, sorted by name, with its booked and remaining places and whether it can "
+        "take a booking now. Uses the same rule as POST /bookings.",
+        security=AUTH_REQUIRED,
+    )
+    @bp.response(200, CentreAvailabilitySchema(many=True))
+    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
+    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
+    @require_actor(staff=True)
+    def list_availability() -> list[dict[str, Any]]:
+        """Return each centre's capacity, booked and remaining places, and whether it can be booked."""
+        return service.centre_availability()
 
     return bp

@@ -23,7 +23,7 @@ ROOT = Path(__file__).resolve().parent
 API = ROOT / "api"
 UI = ROOT / "ui"
 DEV = {"HEATSHIELD_ENV": "development"}
-UI_APPS = "core,accounts,centres,heatshield_ui"
+UI_APPS = "core,accounts,centres,dashboard,heatshield_ui"
 API_SERVER = ("-m", "flask", "--app", "heatshield_api", "run", "--port", "5000", "--debug")
 UI_SERVER = ("manage.py", "runserver", "8000")
 
