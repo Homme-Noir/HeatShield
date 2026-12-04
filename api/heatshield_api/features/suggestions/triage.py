@@ -18,10 +18,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final, Protocol
 
-#: Must match the values support requests accept (US05a); a test checks this.
-CATEGORIES: Final = ("welfare_check", "cooling_support", "other")
-PRIORITIES: Final = ("low", "medium", "high")
-PROVENANCES: Final = ("authored_fixture", "recorded_ai_output", "live_ai_output")
+from heatshield_api.shared.vocabulary import CATEGORIES, PRIORITIES
+
 MISSING_FIELDS: Final = ("location", "support_needed")
 
 COOLING_WORDS: Final = ("hot", "heat", "cool", "fan", "air con", "temperature", "overheat")

@@ -43,18 +43,6 @@ def optional_text(value: object, field: str, limit: int, *, multiline: bool = Fa
     return text
 
 
-def int_param(raw: str | None, name: str, *, default: int, low: int, high: int) -> int:
-    if raw is None:
-        return default
-    try:
-        value = int(raw)
-    except ValueError:
-        raise ValidationError(f"{name} must be a whole number from {low} to {high}") from None
-    if not low <= value <= high:
-        raise ValidationError(f"{name} must be a whole number from {low} to {high}")
-    return value
-
-
 def positive_int(value: object, field: str) -> int:
     """Accept a JSON whole number of 1 or more, such as a record id.
 
