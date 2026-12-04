@@ -12,7 +12,6 @@ place arriving at the same moment could both pass the check. Preventing that nee
 lock or constraint and is planned as separate work.
 
 Implements user story US04b. :func:`book_approved_allocation` is the approval hook for US08d.
-:func:`centre_availability` adds the availability view for US07b.
 Every saved change is recorded in the audit trail in the same commit (US06b).
 
 Centre closure change request (Sprint 2): :func:`set_centre_open` closes or reopens a centre.
@@ -27,7 +26,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import func, select
 
 from heatshield_api.features import audit
 from heatshield_api.features.bookings.models import CLIENT_STATUSES, STATUSES, Booking
@@ -57,14 +56,6 @@ def _existing_centre(centre_id: int) -> Centre:
     return centre
 
 
-def _takes_a_place() -> ColumnElement[bool]:
-    """The one rule for which bookings use up a place: only active ones (cancelled ones do not).
-
-    Both the capacity check and the availability view use this, so they cannot disagree.
-    """
-    return Booking.status == "active"
-
-
 def active_bookings_at(centre_id: int, *, excluding: int | None = None) -> int:
     """Count the places currently taken at a centre.
 
@@ -79,7 +70,7 @@ def active_bookings_at(centre_id: int, *, excluding: int | None = None) -> int:
     Returns:
         The number of active bookings at the centre.
     """
-    query = select(func.count()).select_from(Booking).where(Booking.centre_id == centre_id, _takes_a_place())
+    query = select(func.count()).select_from(Booking).where(Booking.centre_id == centre_id, Booking.status == "active")
     if excluding is not None:
         query = query.where(Booking.id != excluding)
     return db.session.scalar(query) or 0
@@ -103,7 +94,6 @@ def _check_centre_can_take(centre: Centre, *, excluding: int | None = None) -> N
         raise ConflictError("Centre is full")
 
 
-<<<<<<< HEAD
 def _check_request_not_already_booked(support_request_id: int, *, excluding: int | None = None) -> None:
     """Make sure a support request has no other active booking.
 
@@ -143,37 +133,6 @@ def _check_request_not_completed(support_request_id: int) -> None:
     status = db.session.scalar(select(SupportRequest.status).where(SupportRequest.id == support_request_id))
     if status == "completed":
         raise ConflictError("Support request is completed, so it cannot be booked")
-=======
-def centre_availability() -> list[dict[str, Any]]:
-    """List every centre with its booked and remaining places and whether it can take a booking.
-
-    Booked places are counted from active bookings in one grouped query. Centres with no active
-    bookings do not appear in that query's result at all, so they are given 0 explicitly.
-    Remaining places never go below 0, even if a centre's capacity is later lowered below the
-    places already booked; such a centre is shown as full.
-
-    ``can_book`` follows the same rule as :func:`_check_centre_can_take`: the centre must be open
-    and have a free place. The view therefore never offers a centre the booking endpoint refuses.
-
-    Implements user story US07b (acceptance criteria 1 and 2).
-
-    Returns:
-        One dictionary per centre, sorted by name, with the centre's own fields plus
-        ``booked``, ``remaining`` and ``can_book``.
-    """
-    booked_query = select(Booking.centre_id, func.count()).where(_takes_a_place()).group_by(Booking.centre_id)
-    booked_by_centre = {centre_id: count for centre_id, count in db.session.execute(booked_query)}
-    centres = db.session.scalars(select(Centre).order_by(Centre.name)).all()
-
-    rows = []
-    for centre in centres:
-        booked = booked_by_centre.get(centre.id, 0)
-        remaining = max(centre.capacity - booked, 0)
-        rows.append(
-            {**centre.to_dict(), "booked": booked, "remaining": remaining, "can_book": centre.is_open and remaining > 0}
-        )
-    return rows
->>>>>>> origin/feature/us07c-dashboard-actions
 
 
 def get_booking(booking_id: int) -> Booking:
@@ -197,7 +156,7 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     """Create an active booking after checking the input and the centre.
 
     Every check runs before anything is written, so a refused booking leaves the database
-    unchanged. A ``pending`` support request moves to ``in_progress`` when it is booked (US07c).
+    unchanged.
 
     Args:
         data: The request body. Must contain ``centre_id`` and ``support_request_id`` and
@@ -217,8 +176,7 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     centre_id = positive_int(data.get("centre_id"), "centre_id")
     support_request_id = positive_int(data.get("support_request_id"), "support_request_id")
     centre = _existing_centre(centre_id)
-    support_request = db.session.get(SupportRequest, support_request_id)
-    if support_request is None:
+    if db.session.get(SupportRequest, support_request_id) is None:
         raise NotFoundError("Support request not found")
     _check_request_not_completed(support_request_id)
     _check_request_not_already_booked(support_request_id)
@@ -230,18 +188,6 @@ def create_booking(data: Mapping[str, Any], created_by: str) -> Booking:
     db.session.add(booking)
     db.session.flush()  # assigns booking.id for the audit entry
     audit.record(actor=created_by, item_type="booking", item_id=booking.id, action="created", new=_audited(booking))
-    # US07c: a booked request is being acted on. Saved and audited in the same commit as the booking,
-    # so a refused or failed booking never leaves the request's status changed.
-    if support_request.status == "pending":
-        support_request.status = "in_progress"
-        audit.record(
-            actor=created_by,
-            item_type="support_request",
-            item_id=support_request.id,
-            action="status_changed",
-            old={"status": "pending"},
-            new={"status": "in_progress"},
-        )
     db.session.commit()
     return booking
 

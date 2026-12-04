@@ -36,7 +36,6 @@ INSTALLED_APPS = [
     "core",
     "accounts",
     "centres",
-    "dashboard",
     "support_requests",
 ]
 

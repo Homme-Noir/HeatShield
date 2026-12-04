@@ -13,7 +13,6 @@ from flask import current_app, request
 from flask_smorest import Blueprint
 
 from heatshield_api.features import audit
-from heatshield_api.features.support_requests import service
 from heatshield_api.features.support_requests.age import UNRESOLVED_STATUSES, unresolved_ages
 from heatshield_api.features.support_requests.emergency import EmergencyProtocol
 from heatshield_api.features.support_requests.models import SupportRequest
@@ -22,7 +21,6 @@ from heatshield_api.features.support_requests.schemas import (
     PRIORITIES,
     STATUSES,
     EscalationSchema,
-    RequestCountsSchema,
     SupportRequestCreateSchema,
     SupportRequestSchema,
     SupportRequestUpdateSchema,
@@ -161,16 +159,6 @@ def create_blueprint() -> Blueprint:
             query = query.where(SupportRequest.emergency_flag == (emergency == "true"))
 
         return [record.to_dict() for record in db.session.scalars(query).all()]
-
-    @bp.get("/support-requests/counts")
-    @bp.doc(summary="Count outstanding and completed support requests (US07b)", security=AUTH_REQUIRED)
-    @bp.response(200, RequestCountsSchema)
-    @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
-    @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
-    @require_actor(staff=True)
-    def count_support_requests() -> dict[str, int]:
-        """Return how many requests are outstanding and completed, and the total (US07b)."""
-        return service.request_counts()
 
     @bp.get("/support-requests/unresolved-age")
     @bp.doc(

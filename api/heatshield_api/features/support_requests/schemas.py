@@ -107,11 +107,3 @@ class SupportRequestUpdateSchema(ma.Schema):
     area = ma.fields.String(metadata={"maxLength": 80})
     description = ma.fields.String(metadata={"maxLength": 500})
     status = ma.fields.String(metadata={"enum": list(STATUSES)})
-
-
-class RequestCountsSchema(ma.Schema):
-    """Reply of ``GET /support-requests/counts`` (US07b). ``outstanding + completed == total``."""
-
-    outstanding = ma.fields.Integer(required=True, metadata={"description": "pending or in_progress", "example": 7})
-    completed = ma.fields.Integer(required=True, metadata={"example": 3})
-    total = ma.fields.Integer(required=True, metadata={"example": 10})
