@@ -16,6 +16,7 @@ from flask_smorest import Blueprint
 
 from heatshield_api.features.bookings import Booking
 from heatshield_api.features.suggestions import decisions, service
+from heatshield_api.features.suggestions.live import GroqTriageAdapter
 from heatshield_api.features.suggestions.models import Suggestion
 from heatshield_api.features.suggestions.triage import (
     RecordedTriageAdapter,
@@ -44,6 +45,24 @@ def _decided(suggestion: Suggestion, booking: Booking | None) -> ResponseReturnV
 
 def _adapters() -> list[TriageAdapter]:
     """Load the configured adapter or allow the mock fallback."""
+    if current_app.config.get("HEATSHIELD_LIVE_AI_ENABLED", False):
+        if not current_app.config.get("HEATSHIELD_FICTIONAL_DEMO", False):
+            return []
+
+        api_key = current_app.config.get("HEATSHIELD_LIVE_AI_API_KEY", "")
+        model = current_app.config.get("HEATSHIELD_LIVE_AI_MODEL", "")
+
+        if not api_key or not model:
+            return []
+
+        return [
+            GroqTriageAdapter(
+                api_key=api_key,
+                model=model,
+                timeout=current_app.config.get("HEATSHIELD_LIVE_AI_TIMEOUT", 10),
+            )
+        ]
+
     path = current_app.config.get("HEATSHIELD_TRIAGE_RECORDINGS", "")
 
     if not path:

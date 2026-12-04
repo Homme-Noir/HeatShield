@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Final
 
@@ -30,6 +30,12 @@ class Settings:
     docs_enabled: bool = False
     #: JSON file of emergency terms and simulated protocol steps (US10e). Empty means the shipped default.
     emergency_protocol: str = ""
+    # US13b: authorised live AI integration.
+    live_ai_enabled: bool = False
+    live_ai_api_key: str = field(default="", repr=False)
+    live_ai_model: str = ""
+    fictional_demo: bool = False
+    live_ai_timeout: int = 10
 
     @property
     def is_development(self) -> bool:
@@ -50,6 +56,10 @@ class Settings:
             triage_recordings=env.get("HEATSHIELD_TRIAGE_RECORDINGS", ""),
             docs_enabled=env.get("HEATSHIELD_API_DOCS", "") == "1",
             emergency_protocol=env.get("HEATSHIELD_EMERGENCY_PROTOCOL", ""),
+            live_ai_enabled=env.get("HEATSHIELD_LIVE_AI_ENABLED", "") == "1",
+            live_ai_api_key=env.get("HEATSHIELD_LIVE_AI_API_KEY", ""),
+            live_ai_model=env.get("HEATSHIELD_LIVE_AI_MODEL", ""),
+            fictional_demo=env.get("HEATSHIELD_FICTIONAL_DEMO", "") == "1",
         )
 
     def validated(self) -> Settings:
