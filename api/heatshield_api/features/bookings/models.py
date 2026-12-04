@@ -17,7 +17,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from heatshield_api.shared.db import db
 
 #: Every status a booking can have. The database check constraint lists the same values.
-STATUSES: Final = ("active", "cancelled")
+#: ``needs_reassignment`` is set only by the server, when the booking's centre closes.
+STATUSES: Final = ("active", "cancelled", "needs_reassignment")
+#: Statuses staff may set through ``PATCH /bookings/<id>``.
+CLIENT_STATUSES: Final = ("active", "cancelled")
 
 
 class Booking(db.Model):  # type: ignore[name-defined,misc]
@@ -27,12 +30,15 @@ class Booking(db.Model):  # type: ignore[name-defined,misc]
         id: Primary key.
         centre_id: The centre where the place is reserved.
         support_request_id: The support request the booking was made for.
-        status: ``"active"`` while the place is held, ``"cancelled"`` once released.
+        status: ``"active"`` while the place is held, ``"cancelled"`` once released, or
+            ``"needs_reassignment"`` when the centre closed and the person must be moved.
         created_by: Username of the staff member who made the booking.
     """
 
     __tablename__ = "bookings"
-    __table_args__ = (CheckConstraint("status IN ('active', 'cancelled')", name="ck_bookings_status"),)
+    __table_args__ = (
+        CheckConstraint("status IN ('active', 'cancelled', 'needs_reassignment')", name="ck_bookings_status"),
+    )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     # Indexed because capacity checks count bookings per centre on every booking attempt.

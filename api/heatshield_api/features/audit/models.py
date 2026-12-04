@@ -16,7 +16,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from heatshield_api.shared.db import db
 
 #: Kinds of item the trail records. The database check constraint lists the same values.
-ITEM_TYPES: Final = ("booking", "support_request", "suggestion")
+ITEM_TYPES: Final = ("booking", "support_request", "suggestion", "centre")
 
 
 def _now() -> datetime:
@@ -24,11 +24,13 @@ def _now() -> datetime:
 
 
 class AuditEntry(db.Model):  # type: ignore[name-defined,misc]
-    """One recorded change to a booking, a support request or an AI suggestion."""
+    """One recorded change to a booking, a support request, an AI suggestion or a centre."""
 
     __tablename__ = "audit_entries"
     __table_args__ = (
-        CheckConstraint("item_type IN ('booking', 'support_request', 'suggestion')", name="ck_audit_entries_item_type"),
+        CheckConstraint(
+            "item_type IN ('booking', 'support_request', 'suggestion', 'centre')", name="ck_audit_entries_item_type"
+        ),
         Index("ix_audit_entries_item", "item_type", "item_id"),
     )
 

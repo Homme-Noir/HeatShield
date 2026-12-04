@@ -12,6 +12,8 @@ from heatshield_api.features.bookings.service import (
     book_approved_allocation,
     create_booking,
     get_booking,
+    list_bookings,
+    set_centre_open,
     update_booking,
 )
 
@@ -22,5 +24,7 @@ __all__ = [
     "create_blueprint",
     "create_booking",
     "get_booking",
+    "list_bookings",
+    "set_centre_open",
     "update_booking",
 ]
