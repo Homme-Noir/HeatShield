@@ -9,8 +9,8 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
+from django.test import SimpleTestCase, TestCase
 from django.urls import NoReverseMatch
-from django.test import SimpleTestCase, TestCase, override_settings
 
 from core.api import ApiError
 from suggestions import client
