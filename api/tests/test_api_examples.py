@@ -89,3 +89,18 @@ def test_documented_request_examples_work_against_the_api(client, staff, spec):
     assert send("post", "/suggestions/{suggestion_id}/approve", suggestion_id=approved)["status"] == "approved"
     assert send("post", "/suggestions/{suggestion_id}/edit", suggestion_id=edited)["status"] == "edited"
     assert send("post", "/suggestions/{suggestion_id}/reject", suggestion_id=rejected)["status"] == "rejected"
+
+
+def test_error_examples_match_their_status_code(spec):
+    """Every error example used to say "authentication required", even for 404 or 409."""
+    real = {"401": "authentication required", "403": "staff role required"}
+    wrong = []
+    for method, path, op in operations(spec):
+        for code, response in op["responses"].items():
+            if code[0] not in "45" or "content" not in response:
+                continue
+            example = response["content"]["application/json"].get("example", {}).get("error")
+            expected = real.get(code, response["description"])
+            if example != expected:
+                wrong.append(f"{method.upper()} {path} {code}: {example!r}")
+    assert wrong == []
