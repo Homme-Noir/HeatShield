@@ -63,6 +63,8 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
 ]
 LOGIN_URL = "accounts:login"
+# Bootstrap alert colours for Django messages (error -> danger).
+MESSAGE_TAGS = {40: "danger"}
 LOGIN_REDIRECT_URL = "centres:list"
 LOGOUT_REDIRECT_URL = "accounts:login"
 
@@ -96,6 +98,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "core.context_processors.navigation",
             ]
         },
     }
