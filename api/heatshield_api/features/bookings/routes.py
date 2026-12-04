@@ -32,12 +32,9 @@ from heatshield_api.shared.openapi import AUTH_REQUIRED, ApiErrorSchema
 from heatshield_api.shared.security import current_actor, require_actor
 
 
-def _body(schema: type, example: dict[str, Any] | None = None) -> dict[str, Any]:
+def _body(schema: type) -> dict[str, Any]:
     """Describe a JSON request body in the OpenAPI description without validating it."""
-    content: dict[str, Any] = {"schema": schema}
-    if example is not None:
-        content["example"] = example
-    return {"required": True, "content": {"application/json": content}}
+    return {"required": True, "content": {"application/json": {"schema": schema}}}
 
 
 def create_blueprint() -> Blueprint:
@@ -96,7 +93,7 @@ def create_blueprint() -> Blueprint:
         summary="Move or cancel a booking",
         description="Moving an active booking, or reactivating a cancelled one, re-checks the centre.",
         security=AUTH_REQUIRED,
-        requestBody=_body(BookingUpdateSchema, example={"status": "cancelled"}),
+        requestBody=_body(BookingUpdateSchema),
     )
     @bp.response(200, BookingSchema)
     @bp.alt_response(400, schema=ApiErrorSchema, description="Empty body, unknown field or invalid value")

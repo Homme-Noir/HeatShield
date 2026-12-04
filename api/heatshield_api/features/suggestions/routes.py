@@ -18,15 +18,6 @@ from heatshield_api.features.bookings import Booking
 from heatshield_api.features.suggestions import decisions, service
 from heatshield_api.features.suggestions.live import GroqTriageAdapter
 from heatshield_api.features.suggestions.models import Suggestion
-from heatshield_api.features.suggestions.schemas import (
-    APPROVE_BODY,
-    SuggestionCreateSchema,
-    SuggestionDecisionSchema,
-    SuggestionEditSchema,
-    SuggestionRejectSchema,
-    SuggestionSchema,
-    body,
-)
 from heatshield_api.features.suggestions.triage import (
     RecordedTriageAdapter,
     RecordingValidationError,
@@ -92,12 +83,8 @@ def create_blueprint() -> Blueprint:
     bp = Blueprint("suggestions", __name__, description="AI triage suggestions and staff decisions")
 
     @bp.post("/suggestions")
-    @bp.doc(
-        summary="Triage a request and store a pending suggestion",
-        security=AUTH_REQUIRED,
-        requestBody=body(SuggestionCreateSchema),
-    )
-    @bp.alt_response(201, schema=SuggestionSchema, description="The new pending suggestion")
+    @bp.doc(summary="Triage a request and store a pending suggestion", security=AUTH_REQUIRED)
+    @bp.alt_response(201, description="The new pending suggestion")
     @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
@@ -110,7 +97,7 @@ def create_blueprint() -> Blueprint:
 
     @bp.get("/suggestions")
     @bp.doc(summary="List suggestions, optionally by status or support request", security=AUTH_REQUIRED)
-    @bp.alt_response(200, schema=SuggestionSchema(many=True), description="Matching suggestions")
+    @bp.alt_response(200, description="Matching suggestions")
     @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid filter value")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
@@ -128,7 +115,7 @@ def create_blueprint() -> Blueprint:
 
     @bp.get("/suggestions/<int:suggestion_id>")
     @bp.doc(summary="Get one suggestion", security=AUTH_REQUIRED)
-    @bp.alt_response(200, schema=SuggestionSchema, description="The suggestion")
+    @bp.alt_response(200, description="The suggestion")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
     @bp.alt_response(404, schema=ApiErrorSchema, description="Suggestion not found")
@@ -140,8 +127,8 @@ def create_blueprint() -> Blueprint:
     # US08c: the staff decision. Each responds 200 with the decided suggestion and any booking made.
 
     @bp.post("/suggestions/<int:suggestion_id>/approve")
-    @bp.doc(summary="Approve a suggestion and book its centre", security=AUTH_REQUIRED, requestBody=APPROVE_BODY)
-    @bp.alt_response(200, schema=SuggestionDecisionSchema, description="The decided suggestion and the booking made")
+    @bp.doc(summary="Approve a suggestion and book its centre", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The decided suggestion and the booking made")
     @bp.alt_response(400, schema=ApiErrorSchema, description="Body is not a JSON object")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
@@ -156,8 +143,8 @@ def create_blueprint() -> Blueprint:
         return _decided(suggestion, booking)
 
     @bp.post("/suggestions/<int:suggestion_id>/edit")
-    @bp.doc(summary="Approve a suggestion with changes", security=AUTH_REQUIRED, requestBody=body(SuggestionEditSchema))
-    @bp.alt_response(200, schema=SuggestionDecisionSchema, description="The decided suggestion and any booking made")
+    @bp.doc(summary="Approve a suggestion with changes", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The decided suggestion and any booking made")
     @bp.alt_response(400, schema=ApiErrorSchema, description="Invalid, missing or unknown fields")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")
@@ -172,12 +159,8 @@ def create_blueprint() -> Blueprint:
         return _decided(suggestion, booking)
 
     @bp.post("/suggestions/<int:suggestion_id>/reject")
-    @bp.doc(
-        summary="Reject a suggestion",
-        security=AUTH_REQUIRED,
-        requestBody=body(SuggestionRejectSchema, required=False),
-    )
-    @bp.alt_response(200, schema=SuggestionDecisionSchema, description="The rejected suggestion, with booking null")
+    @bp.doc(summary="Reject a suggestion", security=AUTH_REQUIRED)
+    @bp.alt_response(200, description="The rejected suggestion")
     @bp.alt_response(400, schema=ApiErrorSchema, description="Body is not a JSON object")
     @bp.alt_response(401, schema=ApiErrorSchema, description="Missing or invalid service token or actor headers")
     @bp.alt_response(403, schema=ApiErrorSchema, description="Caller is not staff")

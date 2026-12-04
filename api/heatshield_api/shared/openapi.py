@@ -13,7 +13,6 @@ from __future__ import annotations
 from typing import Final
 
 import marshmallow as ma
-from apispec import BasePlugin
 from flask import Flask
 from flask_smorest import Api, Blueprint
 
@@ -44,29 +43,9 @@ SECURITY_SCHEMES: Final = {
 
 
 class ApiErrorSchema(ma.Schema):
-    """The body of every error reply (see shared/errors.py). Examples are set per reply below."""
+    """The body of every error reply (see shared/errors.py)."""
 
-    error = ma.fields.String(required=True)
-
-
-#: The API's own messages for these, the same on every endpoint (shared/security.py).
-FIXED_ERROR_MESSAGES: Final = {"401": "authentication required", "403": "staff role required"}
-
-
-class ErrorExamplesPlugin(BasePlugin):
-    """Give each error reply an example that fits it (US05b).
-
-    One example on the shared schema made every 400, 404 and 409 say "authentication required".
-    Now 401 and 403 show the API's real message, and other errors show that endpoint's own
-    description of when it happens, for example "Suggestion or centre not found".
-    """
-
-    def operation_helper(self, path=None, operations=None, **kwargs):  # type: ignore[no-untyped-def]
-        for operation in (operations or {}).values():
-            for code, response in operation.get("responses", {}).items():
-                content = response.get("content", {}).get("application/json") if isinstance(response, dict) else None
-                if str(code)[0] in "45" and content and "ApiError" in str(content.get("schema")):
-                    content["example"] = {"error": FIXED_ERROR_MESSAGES.get(str(code), response.get("description", ""))}
+    error = ma.fields.String(required=True, metadata={"example": "authentication required"})
 
 
 class HealthSchema(ma.Schema):
@@ -95,7 +74,7 @@ def init_openapi(app: Flask, *, docs_visible: bool) -> Api:
             OPENAPI_SWAGGER_UI_PATH=DOCS_PATH.lstrip("/"),
             OPENAPI_SWAGGER_UI_URL=SWAGGER_UI_URL,
         )
-    api = Api(app, spec_kwargs={"extra_plugins": [ErrorExamplesPlugin()]})
+    api = Api(app)
     api.DEFAULT_ERROR_RESPONSE_NAME = None  # our errors are {"error": ...}, not flask-smorest's own shape
     for name, scheme in SECURITY_SCHEMES.items():
         api.spec.components.security_scheme(name, scheme)
