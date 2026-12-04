@@ -12,6 +12,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import redirect, render
+from django.urls import NoReverseMatch, reverse
+from django.utils.html import format_html
 from django.views.decorators.http import require_POST
 
 from core.api import ApiError
@@ -31,6 +33,21 @@ REFUSALS = (400, 404, 409)
 def _require_staff(request: HttpRequest) -> None:
     if not request.user.is_staff:
         raise PermissionDenied
+
+
+def _ai_unavailable_message() -> str:
+    """Tell staff the AI failed and that the manual actions still work (US10a criterion 2).
+
+    Links to the dashboard, where status and booking forms live, when that page exists.
+    """
+    text = (
+        "AI suggestions are unavailable right now. You can still change the request's status and book a place manually"
+    )
+    try:
+        dashboard = reverse("dashboard:show")
+    except NoReverseMatch:
+        return f"{text}."
+    return format_html('{} on the <a href="{}" class="ai-unavailable-link">dashboard</a>.', text, dashboard)
 
 
 def _back_with(request: HttpRequest, exc: ApiError, what: str) -> HttpResponse:
@@ -85,7 +102,10 @@ def triage(request: HttpRequest) -> HttpResponse:
     try:
         client.request_suggestion(request.user, support_request_id=support_request_id)
     except ApiError as exc:
-        return _back_with(request, exc, "Suggestion")
+        if exc.status in REFUSALS:
+            return _back_with(request, exc, "Suggestion")
+        messages.warning(request, _ai_unavailable_message())  # US10a criterion 2: carry on by hand
+        return redirect("suggestions:review")
     messages.success(request, f"AI suggestion added for request #{support_request_id}. Review it below.")
     return redirect("suggestions:review")
 

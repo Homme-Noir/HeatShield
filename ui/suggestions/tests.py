@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase, TestCase, override_settings
 
 from core.api import ApiError
 from suggestions import client
@@ -243,6 +243,32 @@ class DecisionTests(StaffTestCase):
     def test_triage_refusal_shows_a_message(self, _create):
         resp = self.client.post(f"{URL}triage/", {"support_request_id": "99"}, follow=True)
         self.assertContains(resp, "Suggestion not saved: Support request not found")
+
+    @patch("suggestions.views.client.request_suggestion", side_effect=ApiError("AI service failed", 500))
+    def test_triage_failure_says_ai_is_unavailable_and_staff_can_continue(self, _create):
+        """US10a criterion 2: a failed triage is not an error page; staff are told to carry on by hand."""
+        resp = self.client.post(f"{URL}triage/", {"support_request_id": "8"}, follow=True)
+        self.assertRedirects(resp, URL)
+        self.assertContains(resp, "AI suggestions are unavailable right now.")
+        self.assertContains(resp, "You can still change the request&#x27;s status and book a place manually")
+        self.assertNotContains(resp, "not reachable")
+
+    @patch("suggestions.views.client.request_suggestion", side_effect=ApiError("Service unavailable", None))
+    def test_api_down_during_triage_also_says_ai_is_unavailable(self, _create):
+        resp = self.client.post(f"{URL}triage/", {"support_request_id": "8"}, follow=True)
+        self.assertContains(resp, "AI suggestions are unavailable right now.")
+
+    @override_settings(ROOT_URLCONF="suggestions.urls_for_tests")
+    @patch("suggestions.views.client.request_suggestion", side_effect=ApiError("AI service failed", 502))
+    def test_ai_unavailable_message_links_to_the_dashboard_when_it_exists(self, _create):
+        resp = self.client.post(f"{URL}triage/", {"support_request_id": "8"}, follow=True)
+        self.assertContains(resp, 'on the <a href="/dashboard-stand-in/" class="ai-unavailable-link">dashboard</a>.')
+
+    @patch("suggestions.views.client.request_suggestion", side_effect=ApiError("AI service failed", 502))
+    def test_without_a_dashboard_the_message_has_no_link(self, _create):
+        resp = self.client.post(f"{URL}triage/", {"support_request_id": "8"}, follow=True)
+        self.assertContains(resp, "book a place manually.")
+        self.assertNotContains(resp, "ai-unavailable-link")
 
     def test_decisions_need_post(self):
         for path in ("triage/", "4/approve/", "4/edit/", "4/reject/"):
