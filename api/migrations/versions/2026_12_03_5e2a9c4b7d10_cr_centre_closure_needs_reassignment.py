@@ -3,7 +3,7 @@ IWEGBU STEPHEN
 STUDENT ID: 2528167
 
 Revision ID: 5e2a9c4b7d10
-Revises: 41807dfdfe56
+Revises: a13b20261203
 Create Date: 2026-12-03 21:00:00
 
 - bookings.status may now be 'needs_reassignment' (set when a booking's centre closes).
@@ -20,7 +20,7 @@ centre audit entries are removed. This loses closure history, so only downgrade 
 from alembic import op
 
 revision = "5e2a9c4b7d10"
-down_revision = "41807dfdfe56"
+down_revision = "a13b20261203"
 branch_labels = None
 depends_on = None
 
