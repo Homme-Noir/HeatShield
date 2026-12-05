@@ -1,15 +1,42 @@
+import weakref
+
 import pytest
 from booking_helpers import centre_id, new_support_request
 from flask_migrate import upgrade
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 
 from heatshield_api import Settings, create_app
 from heatshield_api.features.centres import seed_centres
+from heatshield_api.shared.db import db
 
 TOKEN = "test-service-token"
 
 
 def headers(username="sam", role="staff", token=TOKEN):
     return {"HeatShield-Service-Token": token, "HeatShield-Actor": username, "HeatShield-Actor-Role": role}
+
+
+#: Every database engine a test opens, so its SQLite connections can be closed afterwards.
+_engines: "weakref.WeakSet[Engine]" = weakref.WeakSet()
+
+
+@event.listens_for(Engine, "engine_connect")
+def _track_engine(connection):
+    _engines.add(connection.engine)
+
+
+@pytest.fixture(autouse=True)
+def _close_database_connections():
+    """Dispose of every engine the test used, including apps a test builds itself.
+
+    Without this, each test leaves pooled SQLite connections for the garbage collector, shown as
+    "ResourceWarning: unclosed database" when warnings are switched on.
+    """
+    yield
+    for engine in list(_engines):
+        engine.dispose()
+    _engines.clear()
 
 
 @pytest.fixture
@@ -19,7 +46,9 @@ def app(tmp_path):
     with app.app_context():
         upgrade()
         seed_centres()
-    return app
+    yield app
+    with app.app_context():
+        db.session.remove()
 
 
 @pytest.fixture
